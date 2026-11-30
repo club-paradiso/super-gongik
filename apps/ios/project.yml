@@ -45,6 +45,27 @@ targets:
         outputFiles:
           - $(DERIVED_FILE_DIR)/build-provenance.stamp
         basedOnDependencyAnalysis: false
+      # A Beta/Release build must declare the required-reason APIs the code
+      # uses in both privacy manifests, and a build that ships cloud sync must
+      # enable Sign in with Apple and declare collected data
+      # (scripts/check-release-privacy.py). Debug builds only print.
+      - name: Check release privacy and sign-in gates
+        shell: /bin/bash
+        script: |
+          if command -v python3 >/dev/null 2>&1; then
+            python3 "$SRCROOT/scripts/check-release-privacy.py" || exit 1
+          elif [ "$SG_BUILD_CHANNEL" != "Debug" ]; then
+            echo "error: release privacy: python3 is required to check a $SG_BUILD_CHANNEL build" >&2
+            exit 1
+          fi
+          touch "$SCRIPT_OUTPUT_FILE_0"
+        inputFiles:
+          - $(SRCROOT)/scripts/check-release-privacy.py
+          - $(SRCROOT)/SuperGongik/PrivacyInfo.xcprivacy
+          - $(SRCROOT)/SuperGongikWidgets/PrivacyInfo.xcprivacy
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/release-privacy.stamp
+        basedOnDependencyAnalysis: false
     dependencies:
       - target: SuperGongikWidgets
       - package: SuperGongikKit
