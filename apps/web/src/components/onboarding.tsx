@@ -27,6 +27,8 @@ import { BrandMark } from "@/components/ui/brand-mark";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { useCloud } from "@/hooks/use-cloud";
+import { useStorageHealth } from "@/hooks/use-storage-health";
+import { STANDALONE_ONBOARDING_HINT } from "@/lib/storage-copy";
 
 type RestorePath = "file" | "cloud" | null;
 
@@ -44,6 +46,13 @@ export function Onboarding({
   const [submitting, setSubmitting] = useState(false);
   const [restorePath, setRestorePath] = useState<RestorePath>(null);
   const { state: cloud } = useCloud();
+  // Display mode only tailors guidance: a Home Screen app may not see the
+  // browser tab's data (and vice versa), so point at backup -> restore.
+  const { health } = useStorageHealth({
+    hasData: false,
+    revision: data.documentRevision,
+    lastError: null,
+  });
   const cloudAvailable = cloud.phase !== "UNCONFIGURED";
   // Keep the account panel open while a sign-in is in progress so the code
   // form or the signed-in choices never disappear behind a closed toggle.
@@ -226,6 +235,9 @@ export function Onboarding({
             aria-labelledby="onboarding-restore-title"
           >
             <h2 id="onboarding-restore-title">이미 쓰던 기록이 있나요?</h2>
+            {health.displayMode === "STANDALONE" ? (
+              <p className="field-hint">{STANDALONE_ONBOARDING_HINT}</p>
+            ) : null}
             <div className="restore-card__list">
               <RestoreOption
                 description="내려받아 둔 JSON 백업으로 이어서 써요."
