@@ -66,6 +66,13 @@ Planned adapters:
 - text PDF: local positioned-text table extraction with the same shape gate
 - scanned PDF: explicit OCR path, with a privacy notice before any server-assisted processing
 
+Input handling shared by the adapters:
+
+- CSV/TSV bytes are decoded strictly: a BOM decides (UTF-8, UTF-16LE/BE), otherwise valid UTF-8, otherwise valid CP949/EUC-KR (WHATWG `euc-kr`). Bytes valid in neither are refused with a message instead of being decoded with replacement characters. A runtime whose `euc-kr` decoder lacks the CP949 extension (Node's ICU) refuses such files rather than corrupting them. The native client decodes UTF-8 or CP949 itself before calling the shared parser.
+- Dates are civil dates: `2026-03-05`, `2026.3.5`, `2026. 3. 5.`, `2026/03/05(목)`, `2026년 3월 5일`, `20260305`, each optionally followed by a wall-clock time. Times with a zone or offset, two-digit years and bare numbers (spreadsheet serials without a date format) are not guessed. Impossible dates (`2026-02-30`) are reported as such.
+- XLSX formula cells use only the value the spreadsheet app cached; formulas are never evaluated.
+- Web: files over 10MB are refused (the native picker has the same limit), and XLSX/HWPX archives whose central directory declares more than 10,000 entries or 256MB uncompressed are refused before inflation.
+
 ## Column mapping
 
 Examples of supported source labels:

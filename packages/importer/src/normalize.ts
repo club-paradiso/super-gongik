@@ -14,41 +14,103 @@ function cellToString(value: TabularCell): string {
   return String(value).trim();
 }
 
-export function parseDateCell(value: TabularCell): string | null {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+export type DateCellReading =
+  | { kind: "DATE"; date: string }
+  | { kind: "EMPTY" }
+  /** Well-formed but not on the calendar (2026-02-30, 2026-02-29). */
+  | { kind: "INVALID_CALENDAR_DATE"; text: string }
+  /** A bare number such as a spreadsheet serial (45000); never guessed. */
+  | { kind: "BARE_NUMBER"; text: string }
+  | { kind: "UNRECOGNIZED"; text: string };
+
+const WEEKDAY_SUFFIX = /\s*\((?:[월화수목금토일]|[월화수목금토일]요일)\)\s*$/;
+// A wall-clock time after the date. A zone or offset (`Z`, `+09:00`) is
+// refused: its calendar date depends on which zone the reader assumes.
+const TIME_SUFFIX = /^(.+?)(?:\s+|T)(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+
+/**
+ * Read a date cell as a civil (calendar) date, without any time zone shift.
+ * Accepts `2026-03-05`, `2026.3.5`, `2026. 3. 5.`, `2026/03/05(목)`,
+ * `2026년 3월 5일`, `20260305` and those followed by a wall-clock time.
+ */
+export function readDateCell(value: TabularCell): DateCellReading {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return { kind: "UNRECOGNIZED", text: String(value) };
+    }
     // Spreadsheet serial dates are civil dates that parsers expose at UTC
     // midnight. Reading local getters would shift them a day west of UTC.
     const year = value.getUTCFullYear();
     const month = String(value.getUTCMonth() + 1).padStart(2, "0");
     const day = String(value.getUTCDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+    return { kind: "DATE", date: `${year}-${month}-${day}` };
   }
 
-  const source = cellToString(value).normalize("NFKC").trim();
-  if (!source) return null;
-  const civilDateSource = source.replace(/\s*\([월화수목금토일]\)\s*$/, "");
+  const text = cellToString(value);
+  const source = text.normalize("NFKC").trim();
+  if (!source) return { kind: "EMPTY" };
+  if (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(source)) {
+    if (!/^\d{8}$/.test(source)) return { kind: "BARE_NUMBER", text };
+  }
 
-  const compact = civilDateSource.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (compact) {
-    return validateDateParts(
-      Number(compact[1]),
-      Number(compact[2]),
-      Number(compact[3]),
+  let civil = source.replace(WEEKDAY_SUFFIX, "");
+  const time = civil.match(TIME_SUFFIX);
+  if (time) {
+    const [hours, minutes, seconds] = [time[2], time[3], time[4] ?? "0"].map(
+      Number,
     );
+    if (hours > 23 || minutes > 59 || seconds > 59) {
+      return { kind: "UNRECOGNIZED", text };
+    }
+    civil = time[1]!.replace(WEEKDAY_SUFFIX, "");
   }
 
-  const delimited = civilDateSource.match(
-    /^(\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])\s*(\d{1,2})\s*일?$/,
+  const parts =
+    civil.match(/^(\d{4})(\d{2})(\d{2})$/) ??
+    civil.match(
+      /^(\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])\s*(\d{1,2})\s*(?:일|\.)?$/,
+    );
+  if (!parts) return { kind: "UNRECOGNIZED", text };
+
+  const date = validateDateParts(
+    Number(parts[1]),
+    Number(parts[2]),
+    Number(parts[3]),
   );
-  if (delimited) {
-    return validateDateParts(
-      Number(delimited[1]),
-      Number(delimited[2]),
-      Number(delimited[3]),
-    );
-  }
+  return date
+    ? { kind: "DATE", date }
+    : { kind: "INVALID_CALENDAR_DATE", text };
+}
 
-  return null;
+export function parseDateCell(value: TabularCell): string | null {
+  const reading = readDateCell(value);
+  return reading.kind === "DATE" ? reading.date : null;
+}
+
+/** A warning for a date cell that could not be read, or null. */
+export function dateCellWarning(value: TabularCell): ImportWarning | null {
+  const reading = readDateCell(value);
+  switch (reading.kind) {
+    case "DATE":
+      return null;
+    case "EMPTY":
+      return { code: "MISSING_DATE", message: "날짜가 없습니다." };
+    case "INVALID_CALENDAR_DATE":
+      return {
+        code: "INVALID_DATE",
+        message: `달력에 없는 날짜예요: '${reading.text}'. 원본 파일의 날짜를 확인해 주세요.`,
+      };
+    case "BARE_NUMBER":
+      return {
+        code: "UNRECOGNIZED_DATE",
+        message: `날짜 칸에 숫자만 있어요('${reading.text}'). 엑셀 날짜 일련번호일 수 있지만 서식 없이 날짜로 추측하지 않아요. 엑셀에서 날짜 서식으로 바꾸거나 날짜를 직접 입력해 주세요.`,
+      };
+    case "UNRECOGNIZED":
+      return {
+        code: "UNRECOGNIZED_DATE",
+        message: `날짜 '${reading.text}'를 해석하지 못했습니다.`,
+      };
+  }
 }
 
 function validateDateParts(
@@ -191,14 +253,8 @@ export function normalizeEventRow(
   const warnings: ImportWarning[] = [];
   const rawDate = mappedValue(row, mappings, "date");
   const date = parseDateCell(rawDate);
-  if (!date) {
-    warnings.push({
-      code: rawDate ? "UNRECOGNIZED_DATE" : "MISSING_DATE",
-      message: rawDate
-        ? `날짜 '${cellToString(rawDate)}'를 해석하지 못했습니다.`
-        : "날짜가 없습니다.",
-    });
-  }
+  const dateWarning = dateCellWarning(rawDate);
+  if (dateWarning) warnings.push(dateWarning);
 
   const rawEventType = mappedValue(row, mappings, "eventType");
   const classification = classifyEventType(rawEventType);

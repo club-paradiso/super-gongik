@@ -129,3 +129,97 @@ export function parseDelimitedText(text: string): TabularAdapterResult {
     sourceLabel: `CSV/TSV · 머리글 ${header.row.sourceRowIndex}행`,
   };
 }
+
+export type DelimitedTextEncoding = "UTF-8" | "UTF-16LE" | "UTF-16BE" | "CP949";
+
+/** The bytes fit none of the supported encodings; nothing was guessed. */
+export class TextEncodingError extends Error {
+  constructor() {
+    super(
+      "파일의 글자 인코딩을 알아보지 못했어요. 엑셀에서 'CSV UTF-8' 형식으로 다시 저장하거나 CP949(EUC-KR) CSV인지 확인해 주세요.",
+    );
+    this.name = "TextEncodingError";
+  }
+}
+
+function strictDecode(bytes: Uint8Array, label: string): string | null {
+  try {
+    return new TextDecoder(label, { fatal: true }).decode(bytes);
+  } catch {
+    // Invalid in this encoding, or the runtime has no such decoder.
+    return null;
+  }
+}
+
+/**
+ * Every strict reading of the bytes, most likely first. A BOM decides
+ * (UTF-8 / UTF-16). Otherwise UTF-8, then CP949 through the WHATWG `euc-kr`
+ * decoder, which covers the full CP949 (UHC) range that Korean Excel and
+ * Hangul write. Bytes invalid in an encoding are never decoded in it with
+ * replacement characters.
+ */
+function decodingCandidates(
+  bytes: Uint8Array,
+): Array<{ text: string; encoding: DelimitedTextEncoding }> {
+  const startsWith = (...values: number[]) =>
+    values.every((value, index) => bytes[index] === value);
+  const decoded = (label: string, encoding: DelimitedTextEncoding) => {
+    const text = strictDecode(bytes, label);
+    return text === null ? [] : [{ text, encoding }];
+  };
+
+  if (startsWith(0xef, 0xbb, 0xbf)) return decoded("utf-8", "UTF-8");
+  if (startsWith(0xff, 0xfe)) return decoded("utf-16le", "UTF-16LE");
+  if (startsWith(0xfe, 0xff)) return decoded("utf-16be", "UTF-16BE");
+  return [
+    ...decoded("utf-8", "UTF-8"),
+    // Some runtimes (Node's ICU) implement euc-kr without the CP949 (UHC)
+    // extension and pass unknown lead bytes through as C1 controls instead
+    // of failing. CP949 text never decodes to C1 controls, so such a
+    // reading is a silent corruption and is refused.
+    ...decoded("euc-kr", "CP949").filter(
+      (candidate) => !/[\u0080-\u009f]/.test(candidate.text),
+    ),
+  ];
+}
+
+/** Decode a CSV/TSV file strictly; see `parseDelimitedBytes`. */
+export function decodeDelimitedBytes(bytes: Uint8Array): {
+  text: string;
+  encoding: DelimitedTextEncoding;
+} {
+  const [first] = decodingCandidates(bytes);
+  if (!first) throw new TextEncodingError();
+  return first;
+}
+
+/**
+ * `parseDelimitedText` for raw file bytes: UTF-8 (with or without BOM),
+ * UTF-16 with BOM, or CP949/EUC-KR. When the bytes are valid in both UTF-8
+ * and CP949 (possible for short files), the first reading in which a record
+ * table header is found wins. Bytes valid in neither are refused.
+ */
+export function parseDelimitedBytes(
+  bytes: Uint8Array,
+): TabularAdapterResult & { encoding: DelimitedTextEncoding } {
+  const candidates = decodingCandidates(bytes);
+  if (candidates.length === 0) throw new TextEncodingError();
+
+  let firstError: unknown = null;
+  for (const candidate of candidates) {
+    try {
+      const parsed = parseDelimitedText(candidate.text);
+      return {
+        ...parsed,
+        encoding: candidate.encoding,
+        sourceLabel:
+          candidate.encoding === "UTF-8"
+            ? parsed.sourceLabel
+            : `${parsed.sourceLabel} · ${candidate.encoding}`,
+      };
+    } catch (reason) {
+      firstError ??= reason;
+    }
+  }
+  throw firstError;
+}
