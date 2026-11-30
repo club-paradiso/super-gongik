@@ -20,6 +20,7 @@ import {
 import { CalendarTab, type CalendarView } from "@/components/calendar-tab";
 import { PrivacyLine, SyncStatusChip } from "@/components/cloud-sync-panel";
 import { HomeTab, serviceStateLabel } from "@/components/home-tab";
+import { InstallHint } from "@/components/install-guide";
 import { MoneyTab } from "@/components/money-tab";
 import { Onboarding } from "@/components/onboarding";
 import { ProfileTab } from "@/components/profile-tab";
@@ -72,6 +73,12 @@ export function ServiceApp() {
         </p>
         <p className="loading-line" role="status">
           기기에 저장된 기록을 불러오는 중…
+        </p>
+        {/* Revealed by CSS after a delay, and shown at once if the stylesheet
+            itself failed to load: the app code is missing, not the records. */}
+        <p className="app-loading__stalled">
+          오래 걸리고 있어요. 앱 파일을 아직 받지 못했을 수 있어요. 인터넷에
+          연결한 뒤 다시 열어 주세요. 기기에 저장한 기록은 지워지지 않아요.
         </p>
       </main>
     );
@@ -256,6 +263,15 @@ function Dashboard({
         <div className="tab-notice">{notice}</div>
 
         <main className="tab-content" id="main-content" tabIndex={-1}>
+          {activeTab === "home" ? (
+            <InstallHint
+              onOpenGuide={() =>
+                openProfileSection(() =>
+                  document.getElementById("install-title")?.closest("section"),
+                )
+              }
+            />
+          ) : null}
           {activeTab === "home" ? (
             <HomeTab
               actions={{

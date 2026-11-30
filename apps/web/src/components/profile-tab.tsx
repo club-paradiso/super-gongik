@@ -30,6 +30,7 @@ import {
 
 import { BackupPanel, downloadFullBackup } from "@/components/backup-panel";
 import { CloudSyncPanel } from "@/components/cloud-sync-panel";
+import { InstallPanel } from "@/components/install-guide";
 import { RecordImportPanel } from "@/components/record-import-panel";
 import { StorageStatusPanel } from "@/components/storage-health";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ import {
   regionalFareSuggestion,
 } from "@/lib/regional-transit-fares";
 import { APP_THEMES } from "@/lib/theme";
+import { useUnsavedEdits } from "@/lib/unsaved-edits";
 
 type PriorAnswer = "" | "NONE" | "HAS_PRIOR_SERVICE";
 type WorkPatternAnswer = "" | NonNullable<ServiceProfile["workPattern"]>;
@@ -124,6 +126,8 @@ export function ProfileTab({
         </section>
 
         <StorageStatusPanel data={data} />
+
+        <InstallPanel />
 
         <BackupPanel
           data={data}
@@ -246,6 +250,10 @@ function ProfileForm({
   saved: boolean;
   onSaved: (saved: boolean) => void;
 }) {
+  // Any edit here holds back an app update until it is saved (the form
+  // re-mounts with a fresh state after a save).
+  const [touched, setTouched] = useState(false);
+  useUnsavedEdits(touched);
   // The profile version this form opened on (SG-DATA-04).
   const [openedOn, setOpenedOn] = useState<RecordVersion>(() =>
     versionOf(profile),
@@ -460,7 +468,11 @@ function ProfileForm({
   }
 
   return (
-    <form className="profile-form" onSubmit={handleSubmit}>
+    <form
+      className="profile-form"
+      onChangeCapture={() => setTouched(true)}
+      onSubmit={handleSubmit}
+    >
       {/* Two columns side by side on wide desktop; one stack elsewhere. */}
       <div className="profile-form__column">
         <SettingsGroup title="복무 기간">

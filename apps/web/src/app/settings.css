@@ -1291,3 +1291,93 @@ ul.snapshot-list li div {
   display: grid;
   gap: 4px;
 }
+
+/* Home Screen installation (src/components/install-guide.tsx). */
+.install-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.install-panel p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.install-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.install-panel .install-panel__note {
+  color: var(--text-primary);
+}
+
+.install-hint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: 8px 4px 8px 14px;
+  box-shadow: var(--shadow);
+}
+
+.install-hint__icon {
+  color: var(--accent-primary);
+}
+
+.install-hint p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.install-hint p span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.install-hint__open {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--selected-background);
+  padding: 0 12px;
+  color: var(--accent-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.install-hint__close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.install-hint button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}

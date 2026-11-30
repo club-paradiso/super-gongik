@@ -37,6 +37,7 @@ import {
   timingFromForm,
   type FormState,
 } from "@/lib/event-form";
+import { useUnsavedEdits } from "@/lib/unsaved-edits";
 
 export type EventSaveResult =
   { ok: true } | { ok: false; errors: EventIssue[] };
@@ -60,7 +61,10 @@ export function EventEditor({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [form, setForm] = useState(() => initialState(event, initialDate));
+  const [initialForm] = useState(() => initialState(event, initialDate));
+  const [form, setForm] = useState(initialForm);
+  // Holds back an app update (reload) while this sheet has unsaved input.
+  useUnsavedEdits(form !== initialForm);
   const [errors, setErrors] = useState<EventIssue[]>([]);
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

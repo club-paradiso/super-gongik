@@ -1,0 +1,284 @@
+// SUPER GONGIK service worker (template).
+//
+// Served at /sw.js by src/app/sw.js/route.ts, which prepends two constants
+// computed from the production build:
+//   VERSION       changes with every build, so a deployment is a new worker;
+//   BUILD_ASSETS  every /_next/static file of that build (no source maps).
+//
+// Contract (docs/operations/liberation/OFFLINE_CONTRACT.md):
+//   * install precaches the two pages and every script, stylesheet and font
+//     file they reference, all or nothing: one failed download fails the
+//     install and the previous worker keeps serving its complete cache;
+//   * pages are served from that precache, so HTML and code always come from
+//     the same build (no mixed versions);
+//   * a new worker waits until the page asks for it (the page asks only when
+//     nothing is being edited) and never reloads anything by itself;
+//   * only successful, same-origin, non-redirected GET responses are stored;
+//   * Supabase, authentication and every other cross-origin or non-GET
+//     request is never touched;
+//   * caches hold application code only. User records live in localStorage,
+//     which this worker never reads, writes or clears.
+
+/* global VERSION, BUILD_ASSETS */
+
+const PRECACHE_PREFIX = "sg-precache-";
+const PRECACHE = `${PRECACHE_PREFIX}${VERSION}`;
+const RUNTIME = "sg-runtime-assets";
+const LEGACY_PREFIX = "super-gongik-shell-";
+const MANIFEST_KEY = "/__sg/precache.json";
+const SHELL_PAGES = ["/", "/privacy"];
+const SHELL_EXTRAS = [
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/apple-touch-icon.png",
+  "/brand-mark.png",
+];
+const BUILD_ASSET_SET = new Set(BUILD_ASSETS);
+const ASSET_REFERENCE =
+  /(?:\/_next\/)?static\/(?:chunks|media|css)\/[A-Za-z0-9_.~%-]+(?:\/[A-Za-z0-9_.~%-]+)*\.(?:js|mjs|css|woff2?)/g;
+
+function isStoredResponse(response) {
+  return Boolean(
+    response &&
+    response.ok &&
+    response.type === "basic" &&
+    !response.redirected,
+  );
+}
+
+function absolute(pathname) {
+  return new URL(pathname, self.location.origin).href;
+}
+
+function referencedAssets(html) {
+  const found = new Set();
+  for (const match of html.matchAll(ASSET_REFERENCE)) {
+    const value = match[0];
+    found.add(value.startsWith("/_next/") ? value : `/_next/${value}`);
+  }
+  return [...found];
+}
+
+async function fromAnyCache(pathname) {
+  return caches.match(absolute(pathname), { ignoreSearch: true });
+}
+
+async function download(pathname, reload) {
+  const response = await fetch(absolute(pathname), {
+    cache: reload ? "reload" : "default",
+    credentials: "same-origin",
+  });
+  if (!isStoredResponse(response)) {
+    throw new Error(`precache: ${pathname} answered ${response.status}`);
+  }
+  return response;
+}
+
+async function precache() {
+  const entries = new Map();
+  const required = new Set(SHELL_EXTRAS);
+
+  for (const page of SHELL_PAGES) {
+    const response = await download(page, true);
+    const html = await response.clone().text();
+    entries.set(page, response);
+    for (const asset of referencedAssets(html)) {
+      // A page from a newer deployment than this worker: do not mix them.
+      if (!BUILD_ASSET_SET.has(asset)) {
+        throw new Error(
+          `precache: ${page} references ${asset} from another build`,
+        );
+      }
+      required.add(asset);
+    }
+  }
+
+  for (const pathname of required) {
+    // Hashed build files never change, so a copy from the previous version
+    // is as good as a download and saves the user's mobile data.
+    const reusable = pathname.startsWith("/_next/static/")
+      ? await fromAnyCache(pathname)
+      : undefined;
+    entries.set(pathname, reusable || (await download(pathname, true)));
+  }
+
+  const cache = await caches.open(PRECACHE);
+  try {
+    await Promise.all(
+      [...entries].map(([pathname, response]) =>
+        cache.put(absolute(pathname), response),
+      ),
+    );
+    const manifest = {
+      version: VERSION,
+      entries: [...entries.keys()].sort(),
+      createdAt: new Date().toISOString(),
+    };
+    await cache.put(
+      absolute(MANIFEST_KEY),
+      new Response(JSON.stringify(manifest), {
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+  } catch (error) {
+    await caches.delete(PRECACHE);
+    throw error;
+  }
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    precache()
+      .catch(async (error) => {
+        await caches.delete(PRECACHE);
+        throw error;
+      })
+      .then(() => {
+        // The very first worker has nothing to replace: take over at once so
+        // the first visit is already protected. Later versions wait.
+        if (!self.registration.active) return self.skipWaiting();
+        return undefined;
+      }),
+  );
+});
+
+async function pruneCaches() {
+  const names = await caches.keys();
+  const precaches = names.filter(
+    (name) => name.startsWith(PRECACHE_PREFIX) && name !== PRECACHE,
+  );
+  // Keep the newest previous version for tabs still finishing on it.
+  const keep = new Set([PRECACHE, precaches[precaches.length - 1]]);
+  await Promise.all(
+    names
+      .filter(
+        (name) =>
+          name.startsWith(LEGACY_PREFIX) ||
+          (name.startsWith(PRECACHE_PREFIX) && !keep.has(name)),
+      )
+      .map((name) => caches.delete(name)),
+  );
+  const runtime = await caches.open(RUNTIME);
+  const requests = await runtime.keys();
+  await Promise.all(
+    requests
+      .filter((request) => !BUILD_ASSET_SET.has(new URL(request.url).pathname))
+      .map((request) => runtime.delete(request)),
+  );
+}
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(pruneCaches().then(() => self.clients.claim()));
+});
+
+async function status() {
+  const cache = await caches.open(PRECACHE);
+  const stored = await cache.match(absolute(MANIFEST_KEY));
+  if (!stored) return { version: VERSION, ready: false, assets: 0 };
+  const manifest = await stored.json();
+  const present = await Promise.all(
+    manifest.entries.map((pathname) => cache.match(absolute(pathname))),
+  );
+  return {
+    version: VERSION,
+    ready: present.every(Boolean),
+    assets: manifest.entries.length,
+  };
+}
+
+self.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (data.type === "SG_SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type === "SG_STATUS" && event.ports && event.ports[0]) {
+    const port = event.ports[0];
+    event.waitUntil(
+      status().then(
+        (value) => port.postMessage(value),
+        (error) =>
+          port.postMessage({
+            version: VERSION,
+            ready: false,
+            error: String(error),
+          }),
+      ),
+    );
+  }
+});
+
+function offlinePage() {
+  const html =
+    '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>오프라인 · 슈퍼공익</title></head>" +
+    '<body style="font-family:system-ui,sans-serif;padding:24px;line-height:1.6">' +
+    '<h1 style="font-size:20px">인터넷에 연결되어 있지 않아요</h1>' +
+    "<p>이 페이지는 연결된 뒤에 열 수 있어요. 기기에 저장한 기록은 그대로 있어요.</p>" +
+    '<p><a href="/">슈퍼공익 열기</a></p></body></html>';
+  return new Response(html, {
+    status: 503,
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+}
+
+async function handleNavigation(request, url) {
+  const page = url.pathname.replace(/\/+$/, "") || "/";
+  if (SHELL_PAGES.includes(page)) {
+    const cached = await caches.match(absolute(page), { cacheName: PRECACHE });
+    if (cached) return cached;
+  }
+  try {
+    return await fetch(request);
+  } catch {
+    if (SHELL_PAGES.includes(page)) {
+      const fallback = await fromAnyCache(page);
+      if (fallback) return fallback;
+    }
+    return offlinePage();
+  }
+}
+
+async function handleBuildAsset(request, url) {
+  const cached = await fromAnyCache(url.pathname);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (isStoredResponse(response) && BUILD_ASSET_SET.has(url.pathname)) {
+    const copy = response.clone();
+    const runtime = await caches.open(RUNTIME);
+    await runtime.put(absolute(url.pathname), copy);
+  }
+  return response;
+}
+
+async function handleShellExtra(request, url) {
+  const cached = await caches.match(absolute(url.pathname), {
+    cacheName: PRECACHE,
+  });
+  if (cached) return cached;
+  return fetch(request);
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET" || request.headers.has("range")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(handleNavigation(request, url));
+    return;
+  }
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(handleBuildAsset(request, url));
+    return;
+  }
+  if (SHELL_EXTRAS.includes(url.pathname)) {
+    event.respondWith(handleShellExtra(request, url));
+  }
+  // Everything else (RSC data, /privacy prefetches, Supabase, OAuth) goes to
+  // the network untouched.
+});
