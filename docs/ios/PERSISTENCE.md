@@ -52,3 +52,18 @@ NEWER_VERSION (writing stays disabled until the app is updated).
 The store is part of the encrypted iCloud/Finder device backup like any app
 data. It is not excluded, so restoring a phone from a device backup restores
 the records.
+
+The installation id is the one value that deliberately does not travel with it
+(OPERATION LIBERATION 02-B, SG-SYNC-01): a random UUID in a generic-password
+Keychain item (service `app.supergongik.installation`, account
+`installation-id`) with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and
+no iCloud Keychain sync, so it is never migrated to a new phone and a backup
+restores it only onto the device that made it. `KeychainInstallationIdentity`
+(SGPersistence) hands it to the core as `__sgHost.installationId()`; the store
+binds the document to it, and a document last written by a different
+installation continues under a new writer `deviceId`, so two phones never sync
+independent histories under one writer
+([BACKUP_AND_SYNC.md](../BACKUP_AND_SYNC.md), "Writer lineage"). A missing item
+is created; a Keychain that cannot be read (for example before the first
+unlock) yields null and no binding for that launch, never a new id. Tests:
+`InstallationIdentityTests`, `InstallationBindingTests`.

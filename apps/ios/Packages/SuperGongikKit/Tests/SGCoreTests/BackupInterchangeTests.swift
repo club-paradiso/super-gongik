@@ -27,10 +27,10 @@ struct BackupInterchangeTests {
     }
 
     /// Record content only: installation metadata (deviceId, write counter,
-    /// savedAt) legitimately differs per device.
+    /// savedAt, installation binding) legitimately differs per device.
     static func records(_ data: JSONValue) -> JSONValue {
         guard case .object(var object) = data else { return data }
-        for key in ["deviceId", "documentRevision", "savedAt"] { object[key] = nil }
+        for key in ["deviceId", "documentRevision", "savedAt", "installationId"] { object[key] = nil }
         return .object(object)
     }
 

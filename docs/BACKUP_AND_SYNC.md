@@ -345,7 +345,8 @@ and both now start a new writer lineage instead of silently picking a winner:
 Installation identity comes from the host (`createUserDataStore({ installationId })`)
 and must never be copied to another device. iOS can provide one (a Keychain
 item with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, through the
-optional `installationId()` host function; the Swift side is a follow-up).
+optional `installationId()` host function; see
+[ios/PERSISTENCE.md](ios/PERSISTENCE.md#device-backups)).
 **The web cannot**: browser storage is copied as a whole, so a marker stored
 next to the document proves nothing, and the web passes none. A web clone
 needs a manual copy of site data or a browser-profile migration; that case
