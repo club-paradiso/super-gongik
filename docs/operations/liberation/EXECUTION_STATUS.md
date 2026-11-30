@@ -19,21 +19,19 @@
 
 ## 진행 중
 
-- PR #116: WebKit 오프라인 콜드스타트(LIB-PWA-08) CI 결과 대기. Chromium 두 시나리오·WebKit 업데이트는 CI 통과.
+- PR #116 병합 완료(`9e9b6b4`). 개발 브랜치를 main에서 재시작해 후속 작업(PR 2)을 올리는 중.
 
 ## 다음 (순서대로)
 
-1. #116 WebKit 결과에 따라: 통과 → 병합(D-07 기준) / 실패 → 진단값으로 원인 수정.
-2. #116 병합 후 `liberation-next`를 main 위로 옮겨 PR 2 생성 → CI → 병합.
-3. 프로덕션 스모크: 이 환경은 `*.vercel.app` 접근 불가(네트워크 정책), Vercel 커넥터는 프로젝트 권한 없음 → OWNER 또는 환경 허용 필요.
-4. 최종 보고서 `FINAL_REPORT.md`.
+1. PR 2 CI: Verify·Database·WebKit(오프라인·CSP·접근성·레이아웃·HORIZON) + **iOS 5개 잡**(`sg-core.js` 변경) 통과 확인 → head SHA로 병합.
+2. 병합 후 main push 실행·운영 배포 확인(스모크: `/sw.js` VERSION, CSP 헤더, `/` 200).
+3. `FINAL_REPORT.md` 작성.
 
 ## 막힘
 
-- OWNER-01: 낡은 CI 실행 취소(권한 거부). iOS 잡 결과 지연.
-- LIB-ENV-01: 로컬 WebKit 불가 → CI.
-- 프로덕션 접근 불가(위 3).
+- 실기기 확인(OWNER-02), 개인정보 안내 확정(OWNER-03): 소유자 몫.
+- Vercel API: 보유 토큰이 팀 프로젝트 권한 없음(403) → 운영 배포 커밋은 GitHub 배포 기록으로 확인.
 
 ## 이어서 할 정확한 다음 행동
 
-`gh api repos/club-paradiso/super-gongik/commits/<#116 head>/check-runs`로 `Release gate · WebKit mobile` 결과를 보고, 로그의 `webkit: precache not ready` / `no active controlling worker` 뒤 JSON(워커 상태·페이지 쪽 캐시 보고)으로 원인을 판단한다.
+`gh api repos/club-paradiso/super-gongik/pulls?head=club-paradiso:claude/liberation-final-pwa-ml6ec9`로 PR 2 번호를 찾고, 그 head의 check-runs에서 9개 잡(iOS 포함)이 모두 success인지 확인한 뒤 `pulls/<n>/merge`(merge_method=merge, sha=head)로 병합.
