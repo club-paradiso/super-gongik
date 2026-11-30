@@ -200,10 +200,10 @@ export function normalizeEventRow(
     });
   }
 
-  const classification = classifyEventType(
-    mappedValue(row, mappings, "eventType"),
-  );
+  const rawEventType = mappedValue(row, mappings, "eventType");
+  const classification = classifyEventType(rawEventType);
   warnings.push(...classification.warnings);
+  let classificationLevel = classification.level;
 
   const durationHeader = findMappedHeader(mappings, "duration");
   const rawDuration = mappedValue(row, mappings, "duration");
@@ -237,6 +237,21 @@ export function normalizeEventRow(
     durationDays === 0.5 &&
     durationMinutes === null &&
     classification.eventType === "ANNUAL_LEAVE";
+
+  // A half-day label with a duration that is not half a day (`반가` + `1일`
+  // or `4시간`): the domain never equates a half day with a minute count, so
+  // the user decides which column is right.
+  if (
+    classification.halfDayHint &&
+    !halfDayByFraction &&
+    (durationDays !== null || durationMinutes !== null)
+  ) {
+    classificationLevel = "CONFLICTING";
+    warnings.push({
+      code: "HALF_DAY_DURATION_CONFLICT",
+      message: `반일 표기('${cellToString(rawEventType)}')와 사용량('${cellToString(rawDuration)}')이 맞지 않아요. 어느 쪽이 맞는지 확인해 주세요.`,
+    });
+  }
 
   if (
     durationDays !== null &&
@@ -299,6 +314,8 @@ export function normalizeEventRow(
   return {
     sourceRowIndex,
     eventType: classification.eventType,
+    classification: classificationLevel,
+    sourceEventTypeLabel: cellToString(rawEventType) || null,
     date,
     allDay:
       !halfDay &&
