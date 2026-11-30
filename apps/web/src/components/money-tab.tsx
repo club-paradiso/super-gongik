@@ -319,17 +319,21 @@ export function MoneyTab({
     .filter((item) => isLive(item) && item.month === month)
     .sort((a, b) => b.generatedAt.localeCompare(a.generatedAt));
   const [message, setMessage] = useState("");
+  // Failed writes get the error style, never the success one.
+  const [snapshotError, setSnapshotError] = useState("");
   // Lives here: saving re-keys the editor (new revision) and would drop it.
   const [attendanceMessage, setAttendanceMessage] = useState("");
 
   function changeMonth(amount: number) {
     setMonth(addMonthsToYearMonth(month, amount));
     setMessage("");
+    setSnapshotError("");
     setAttendanceMessage("");
   }
 
   async function saveSnapshot() {
     setMessage("");
+    setSnapshotError("");
     const result = await store.run((current, context) =>
       saveCompensationSnapshot(
         current,
@@ -346,7 +350,19 @@ export function MoneyTab({
         context,
       ),
     );
-    setMessage(result.ok ? "이 계산을 저장했어요." : "저장하지 못했어요.");
+    if (result.ok) setMessage("이 계산을 저장했어요.");
+    else setSnapshotError(result.errors[0]?.message ?? "저장하지 못했어요.");
+  }
+
+  async function removeSnapshot(id: string) {
+    setMessage("");
+    setSnapshotError("");
+    const result = await store.run((current, context) =>
+      deleteCompensationSnapshot(current, id, context),
+    );
+    if (!result.ok) {
+      setSnapshotError(result.errors[0]?.message ?? "삭제하지 못했어요.");
+    }
   }
 
   return (
@@ -541,6 +557,11 @@ export function MoneyTab({
                 {message}
               </p>
             ) : null}
+            {snapshotError ? (
+              <p className="form-error" role="alert">
+                {snapshotError}
+              </p>
+            ) : null}
             {snapshots.length ? (
               <ul className="snapshot-list">
                 {snapshots.map((snapshot) => (
@@ -557,15 +578,7 @@ export function MoneyTab({
                       </small>
                     </div>
                     <Button
-                      onClick={() =>
-                        void store.run((current, context) =>
-                          deleteCompensationSnapshot(
-                            current,
-                            snapshot.id,
-                            context,
-                          ),
-                        )
-                      }
+                      onClick={() => void removeSnapshot(snapshot.id)}
                       type="button"
                       variant="ghost"
                     >

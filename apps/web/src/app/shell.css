@@ -52,6 +52,30 @@ body:has(.offline-banner) .onboarding {
   color: var(--warning);
 }
 
+/* Storage health (SG-DATA-03): same frame, tone by urgency. */
+.storage-notice--danger {
+  border-color: var(--danger-border);
+  background: var(--danger-background);
+  color: var(--danger);
+}
+
+.storage-notice--info {
+  border-color: var(--selected-border);
+  background: var(--info-background);
+  color: var(--text-primary);
+}
+
+.storage-notice--info strong {
+  color: var(--info);
+}
+
+.storage-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 body > .storage-notice {
   margin: calc(env(safe-area-inset-top) + 12px) var(--gutter) 0;
 }
@@ -187,6 +211,8 @@ body > .storage-notice {
 }
 
 .tab-notice {
+  display: grid;
+  gap: 8px;
   width: min(100%, 720px);
   margin: 0 auto;
   padding: 12px var(--gutter) 0;
