@@ -58,6 +58,32 @@ function contextOptions(offline) {
   };
 }
 
+// Nothing in this gate may wait forever (a 35-minute CI job was once spent
+// in one unbounded page.evaluate). Every browser call is bounded.
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`${label}: no answer within ${ms} ms`)),
+        ms,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+const openContexts = new Set();
+
+async function closeAll() {
+  await Promise.all(
+    [...openContexts].map((context) =>
+      withTimeout(context.close(), 15_000, "context.close").catch(() => {}),
+    ),
+  );
+  openContexts.clear();
+}
+
 async function network(up) {
   const response = await fetch(`${proxyUrl}/__sg_proxy/${up ? "up" : "down"}`, {
     method: "POST",
@@ -70,6 +96,8 @@ async function launch(browserType, userDataDir, offline) {
     userDataDir,
     contextOptions(offline),
   );
+  openContexts.add(context);
+  context.on("close", () => openContexts.delete(context));
   const page = context.pages()[0] || (await context.newPage());
   const errors = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -95,45 +123,81 @@ async function waitForController(page) {
 
 async function precacheReady(page) {
   // The app shell is ready for offline use once the worker reports it.
-  return page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready;
-    const channel = new MessageChannel();
-    const reply = new Promise((resolve) => {
-      channel.port1.onmessage = (event) => resolve(event.data);
-      setTimeout(() => resolve(null), 5_000);
-    });
-    registration.active.postMessage({ type: "SG_STATUS" }, [channel.port2]);
-    return reply;
-  });
+  return withTimeout(
+    page.evaluate(async () => {
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(() => resolve(null), 10_000)),
+      ]);
+      if (!registration || !registration.active) return null;
+      const channel = new MessageChannel();
+      const reply = new Promise((resolve) => {
+        channel.port1.onmessage = (event) => resolve(event.data);
+        setTimeout(() => resolve(null), 5_000);
+      });
+      registration.active.postMessage({ type: "SG_STATUS" }, [channel.port2]);
+      return reply;
+    }),
+    20_000,
+    "SG_STATUS",
+  );
 }
 
-/** What Cache Storage looks like from the page (for failure reports). */
+/**
+ * What Cache Storage looks like from the page, every step bounded. Also a
+ * round trip unrelated to the app: put a tiny response, read it back. If
+ * that fails, this browser build cannot keep anything offline at all.
+ */
+const CACHE_REPORT = async () => {
+  const within = (promise, ms, label) =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`${label} timed out`)), ms),
+      ),
+    ]);
+  const report = { caches: {}, roundTrip: null, registration: null };
+  try {
+    for (const name of await within(caches.keys(), 5000, "caches.keys")) {
+      const cache = await within(caches.open(name), 5000, `open ${name}`);
+      report.caches[name] = (
+        await within(cache.keys(), 5000, `keys ${name}`)
+      ).length;
+    }
+  } catch (error) {
+    report.caches = `error: ${error}`;
+  }
+  try {
+    const probe = await within(caches.open("sg-gate-probe"), 5000, "open");
+    await within(probe.put("/__sg/probe", new Response("ok")), 5000, "put");
+    const back = await within(probe.match("/__sg/probe"), 5000, "match");
+    report.roundTrip = back ? await back.text() : "missing";
+    await within(caches.delete("sg-gate-probe"), 5000, "delete");
+  } catch (error) {
+    report.roundTrip = `error: ${error}`;
+  }
+  try {
+    const registration = await within(
+      navigator.serviceWorker.getRegistration(),
+      5000,
+      "getRegistration",
+    );
+    report.registration = registration && {
+      active: registration.active && registration.active.state,
+      waiting: registration.waiting && registration.waiting.state,
+      installing: registration.installing && registration.installing.state,
+      controlled: Boolean(navigator.serviceWorker.controller),
+    };
+  } catch (error) {
+    report.registration = `error: ${error}`;
+  }
+  return report;
+};
+
 async function cacheReport(page) {
-  return page
-    .evaluate(async () => {
-      const report = { caches: {}, roundTrip: null, registration: null };
-      for (const name of await caches.keys()) {
-        report.caches[name] = (await (await caches.open(name)).keys()).length;
-      }
-      try {
-        const probe = await caches.open("sg-gate-probe");
-        await probe.put("/__sg/probe", new Response("ok"));
-        const back = await probe.match("/__sg/probe");
-        report.roundTrip = back ? await back.text() : "missing";
-        await caches.delete("sg-gate-probe");
-      } catch (error) {
-        report.roundTrip = `error: ${error}`;
-      }
-      const registration = await navigator.serviceWorker.getRegistration();
-      report.registration = registration && {
-        active: registration.active && registration.active.state,
-        waiting: registration.waiting && registration.waiting.state,
-        installing: registration.installing && registration.installing.state,
-        controlled: Boolean(navigator.serviceWorker.controller),
-      };
-      return report;
-    })
-    .catch((error) => ({ error: String(error) }));
+  return withTimeout(page.evaluate(CACHE_REPORT), 60_000, "cache report").catch(
+    (error) => ({ error: String(error) }),
+  );
 }
 
 async function onboard(page) {
@@ -205,6 +269,11 @@ async function runColdStart(engine) {
   await proxyControl("reset");
   let session = await launch(browserType, userDataDir, false);
   await session.page.goto(proxyUrl, { waitUntil: "domcontentloaded" });
+  const probe = await cacheReport(session.page);
+  step(
+    "Cache Storage round trip in this browser",
+    JSON.stringify(probe.roundTrip),
+  );
   await onboard(session.page);
   try {
     await waitForController(session.page);
@@ -372,7 +441,7 @@ async function main() {
         continue;
       }
       try {
-        const steps = await run(engine);
+        const steps = await withTimeout(run(engine), 6 * 60_000, name);
         results.push({ engine, scenario: name, verdict: "PASS", steps });
       } catch (error) {
         failed = true;
@@ -382,6 +451,8 @@ async function main() {
           verdict: "FAIL",
           error: String(error && error.stack ? error.stack : error),
         });
+      } finally {
+        await closeAll();
       }
     }
   }

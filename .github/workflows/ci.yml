@@ -191,6 +191,7 @@ jobs:
           RELEASE_GATE_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/webkit-mobile
         run: node scripts/release-gate-webkit.cjs
       - name: Offline cold start and app update gate (WebKit and Chromium)
+        timeout-minutes: 15
         # A real outage: the proxy drops every connection, so the service
         # worker cannot quietly fetch from the server (Playwright's offline
         # flag does not reach service-worker requests in Chromium).
