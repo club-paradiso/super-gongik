@@ -11,6 +11,36 @@ export function readCloudConfig(): CloudConfig | null {
   return url && anonKey ? { url, anonKey } : null;
 }
 
+/**
+ * Whether cloud sync may run (SG-PRIV-01, OPERATION LIBERATION 02-A).
+ *
+ * OFF: no credentials, or `NEXT_PUBLIC_CLOUD_SYNC=off`; local-only, no network.
+ * RESTRICTED: credentials exist but `NEXT_PUBLIC_CLOUD_SYNC` is not
+ *   `enabled`. Sign-in works so people can see, download or delete their
+ *   cloud data and delete their account; nothing is uploaded or synced.
+ * ENABLED: credentials and `NEXT_PUBLIC_CLOUD_SYNC=enabled`.
+ *
+ * Credentials alone never enable sync: turning it on is an explicit,
+ * reviewable switch (docs/CLOUD_SYNC.md, issue #29).
+ */
+export type CloudActivationSetting = "OFF" | "RESTRICTED" | "ENABLED";
+
+export function readCloudActivation(
+  env: Record<string, string | undefined> = {
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_CLOUD_SYNC: process.env.NEXT_PUBLIC_CLOUD_SYNC,
+  },
+): CloudActivationSetting {
+  const configured = Boolean(
+    env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
+  );
+  const flag = env.NEXT_PUBLIC_CLOUD_SYNC?.trim().toLowerCase() ?? "";
+  if (!configured || flag === "off") return "OFF";
+  return flag === "enabled" ? "ENABLED" : "RESTRICTED";
+}
+
 /** supabase-js's default session storage key for a project URL. */
 export function sessionStorageKey(url: string): string {
   return `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;

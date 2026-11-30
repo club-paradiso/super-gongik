@@ -14,6 +14,11 @@ export type SyncTone = "neutral" | "ok" | "busy" | "attention";
 
 /** One short label for the header chip and the settings panel. */
 export function syncLabel(state: CloudState): { text: string; tone: SyncTone } {
+  // RESTRICTED (02-A containment): never show "동기화됨" or a pending sync
+  // when no sync can run.
+  if (state.restricted && state.phase === "SIGNED_IN") {
+    return { text: "동기화 일시 중지 · 이 기기에 저장됨", tone: "neutral" };
+  }
   switch (state.phase) {
     case "UNCONFIGURED":
     case "GUEST":
@@ -236,3 +241,7 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** Shown in the cloud panel while the build keeps sync RESTRICTED. */
+export const SYNC_RESTRICTED_NOTICE =
+  "클라우드 동기화를 잠시 멈췄어요. 이 기기의 기록은 그대로 저장되고, 지운 것도 없어요. 로그인하면 클라우드에 있는 백업을 내려받거나 클라우드 데이터를 지울 수 있어요.";

@@ -355,10 +355,13 @@ extension Data {
 public struct SupabaseCloudServices: CoreCloudServices {
     public let auth: SupabaseAuth
     let http: HTTPPerforming
+    /// SG_CLOUD_SYNC = YES. Otherwise the shared controller is RESTRICTED.
+    public let syncEnabled: Bool
 
-    public init(auth: SupabaseAuth, http: HTTPPerforming = URLSessionHTTP()) {
+    public init(auth: SupabaseAuth, http: HTTPPerforming = URLSessionHTTP(), syncEnabled: Bool = false) {
         self.auth = auth
         self.http = http
+        self.syncEnabled = syncEnabled
     }
 
     public var isConfigured: Bool { true }

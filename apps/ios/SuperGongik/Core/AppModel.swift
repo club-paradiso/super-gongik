@@ -250,6 +250,9 @@ struct AppConfig: Sendable {
     /// offered only once Supabase can serve them; see Base.xcconfig.
     let signInWithEmail: Bool
     let signInWithNaver: Bool
+    /// Credentials alone never turn sync on (02-A containment, SG_CLOUD_SYNC):
+    /// without YES the shared controller is RESTRICTED.
+    var cloudSyncEnabled: Bool = false
 
     /// Cloud features appear only when both values are configured, exactly
     /// like the web's NEXT_PUBLIC_SUPABASE_* rule.
@@ -267,6 +270,7 @@ struct AppConfig: Sendable {
             supabaseURL: url, supabaseAnonKey: value("SGSupabaseAnonKey"),
             signInWithApple: value("SGSignInWithApple")?.uppercased() == "YES",
             signInWithEmail: value("SGSignInEmail")?.uppercased() == "YES",
-            signInWithNaver: value("SGSignInNaver")?.uppercased() == "YES")
+            signInWithNaver: value("SGSignInNaver")?.uppercased() == "YES",
+            cloudSyncEnabled: value("SGCloudSync")?.uppercased() == "YES")
     }()
 }

@@ -7,7 +7,11 @@ import {
   createCloudController,
   type CloudController,
 } from "./cloud-controller";
-import { mayHaveSession, readCloudConfig } from "./cloud-config";
+import {
+  mayHaveSession,
+  readCloudActivation,
+  readCloudConfig,
+} from "./cloud-config";
 
 /** Lock name for sync runs, separate from the data write lock. */
 export const SYNC_LOCK = "super-gongik:sync";
@@ -31,9 +35,11 @@ function syncLock() {
 
 export function getCloudController(): CloudController {
   if (!controller) {
-    const config = readCloudConfig();
+    const activation = readCloudActivation();
+    const config = activation === "OFF" ? null : readCloudConfig();
     controller = createCloudController({
       configured: config !== null,
+      activation: activation === "ENABLED" ? "ENABLED" : "RESTRICTED",
       hasStoredSession: () =>
         config !== null &&
         mayHaveSession(config, window.localStorage, window.location),

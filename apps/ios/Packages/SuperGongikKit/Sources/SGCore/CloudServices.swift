@@ -47,6 +47,9 @@ public struct CoreSession: Codable, Sendable, Equatable {
 /// of this runtime (guests, tests, previews).
 public protocol CoreCloudServices: Sendable {
     var isConfigured: Bool { get }
+    /// Whether the build allows sync to run. False: the shared controller is
+    /// RESTRICTED (sign-in, download and deletion only; 02-A containment).
+    var syncEnabled: Bool { get }
     var baseURL: String { get }
     var anonKey: String { get }
     var hasStoredSession: Bool { get }
@@ -57,6 +60,11 @@ public protocol CoreCloudServices: Sendable {
     func sendCode(email: String) async -> String?
     func verifyCode(email: String, code: String) async -> Result<CoreSession, CoreAuthFailure>
     func signOut() async
+}
+
+public extension CoreCloudServices {
+    /// Credentials alone never enable sync.
+    var syncEnabled: Bool { false }
 }
 
 public struct CoreAuthFailure: Error, Sendable, Equatable {
