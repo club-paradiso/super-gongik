@@ -14,6 +14,19 @@
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<!-- UserDefaults, 1C8F.1: the widget reads the theme and widget
+			     preset from the App Group suite the app writes
+			     (Shared/ThemePreference.swift, Shared/WidgetPreset.swift,
+			     read in ServiceWidgets.swift). Checked 2026-11-30. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

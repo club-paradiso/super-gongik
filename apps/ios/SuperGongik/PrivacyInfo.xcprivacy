@@ -15,13 +15,20 @@
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
-			<!-- UserDefaults: this app's own UI preferences (app lock, reminder
-			     categories, last backup time). -->
+			<!-- UserDefaults.
+			     CA92.1: UserDefaults.standard, the app's own UI preferences
+			     (app lock, reminder categories, last backup time).
+			     1C8F.1: UserDefaults(suiteName: group.app.supergongik.shared),
+			     the theme and widget preset shared with the widget extension
+			     (Shared/ThemePreference.swift, Shared/WidgetPreset.swift).
+			     Reasons as described by Apple, NSPrivacyAccessedAPIType,
+			     checked 2026-11-30. -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>
