@@ -133,10 +133,18 @@ async function precache() {
   }
 }
 
+// Last install outcome of this worker, reported by SG_STATUS for diagnosis.
+let installOutcome = "not started";
+
 self.addEventListener("install", (event) => {
+  installOutcome = "running";
   event.waitUntil(
     precache()
+      .then(() => {
+        installOutcome = "precached";
+      })
       .catch(async (error) => {
+        installOutcome = `failed: ${String(error && error.message ? error.message : error)}`;
         await caches.delete(PRECACHE);
         throw error;
       })
@@ -179,17 +187,33 @@ self.addEventListener("activate", (event) => {
 });
 
 async function status() {
+  const names = await caches.keys();
+  const diagnosis = { install: installOutcome, caches: names };
+  if (!names.includes(PRECACHE)) {
+    return { version: VERSION, ready: false, assets: 0, ...diagnosis };
+  }
   const cache = await caches.open(PRECACHE);
   const stored = await cache.match(absolute(MANIFEST_KEY), MATCH);
-  if (!stored) return { version: VERSION, ready: false, assets: 0 };
+  if (!stored) {
+    const keys = await cache.keys();
+    return {
+      version: VERSION,
+      ready: false,
+      assets: 0,
+      stored: keys.length,
+      ...diagnosis,
+    };
+  }
   const manifest = await stored.json();
   const present = await Promise.all(
     manifest.entries.map((pathname) => cache.match(absolute(pathname), MATCH)),
   );
+  const missing = manifest.entries.filter((_, index) => !present[index]);
   return {
     version: VERSION,
-    ready: present.every(Boolean),
+    ready: missing.length === 0,
     assets: manifest.entries.length,
+    ...(missing.length ? { missing: missing.slice(0, 5), ...diagnosis } : {}),
   };
 }
 
