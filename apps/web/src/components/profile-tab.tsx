@@ -139,7 +139,7 @@ export function ProfileTab({
         />
         <p className="field-hint">
           어떤 정보를 어디에 저장하고 언제 기기 밖으로 보내는지:{" "}
-          <Link className="privacy-link" href="/privacy">
+          <Link className="privacy-link" href="/privacy" prefetch={false}>
             개인정보 처리 안내
           </Link>
         </p>

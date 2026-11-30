@@ -214,7 +214,7 @@ export function Onboarding({
               <p className="onboarding__privacy">
                 <LockKeyhole aria-hidden="true" size={15} />
                 회원가입 없이 이 기기에만 저장돼요.{" "}
-                <Link className="privacy-link" href="/privacy">
+                <Link className="privacy-link" href="/privacy" prefetch={false}>
                   개인정보 처리 안내
                 </Link>
               </p>
