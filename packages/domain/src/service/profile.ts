@@ -262,6 +262,48 @@ export function calculateExpectedDischargeDate(
   return addDays(addCalendarMonths(callUpDate, serviceMonths), -1);
 }
 
+/**
+ * The suggested discharge date plus how sure the app can be about it.
+ *
+ * STANDARD: the end month has the call-up day, so the period ends the day
+ * before it (병역법 시행령 제56조①, 민법 제160조②); the suggestion is that day.
+ * MONTH_END_UNVERIFIED: the end month has no such day. 민법 제160조③ (applied
+ * through 행정기본법 제6조①) would end the period on that month's last day
+ * (`alternative`), while the app's suggestion clamps to the last day and then
+ * subtracts one. No official 병무청 rule or example settling this was found,
+ * so the suggestion is unchanged and the user is asked to confirm the date
+ * their 복무기관 or 병무청 gave them (SG-CALC-01).
+ */
+export type DischargeDateAssessment = {
+  suggested: DateOnly;
+  certainty: "STANDARD" | "MONTH_END_UNVERIFIED";
+  alternative: DateOnly | null;
+  note: string | null;
+};
+
+export function assessExpectedDischargeDate(
+  callUpDate: DateOnly,
+  serviceMonths: number = STANDARD_SERVICE_MONTHS,
+): DischargeDateAssessment {
+  const suggested = calculateExpectedDischargeDate(callUpDate, serviceMonths);
+  const endOfPeriodMonth = addCalendarMonths(callUpDate, serviceMonths);
+  const callUpDay = Number(callUpDate.slice(8, 10));
+  const endDay = Number(endOfPeriodMonth.slice(8, 10));
+  if (endDay === callUpDay) {
+    return { suggested, certainty: "STANDARD", alternative: null, note: null };
+  }
+  // The day was clamped: `endOfPeriodMonth` is that month's last day.
+  const alternative = endOfPeriodMonth;
+  return {
+    suggested,
+    certainty: "MONTH_END_UNVERIFIED",
+    alternative,
+    note:
+      `끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 ${suggested} 또는 ${alternative}일 수 있어요. ` +
+      "복무기관이나 병무청에서 받은 날짜로 확인해 주세요.",
+  };
+}
+
 export function buildServiceProfile(
   input: ServiceProfileInput,
   metadata: ProfileMetadata,

@@ -5,7 +5,7 @@ import {
 } from "./cloud-controller";
 import type { CloudConfig } from "./cloud-config";
 import { createSupabaseTransport } from "./supabase-transport";
-import { authRedirectURL } from "./social-auth";
+import { currentAuthRedirectURL } from "./social-auth";
 
 /**
  * Supabase Auth with a one-time email code (or the magic link in the same
@@ -70,10 +70,9 @@ export async function loadSupabaseAuth(
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo:
-            typeof window === "undefined"
-              ? undefined
-              : authRedirectURL(window.location.origin),
+          // An untrusted origin is never sent; Supabase then uses its Site
+          // URL. The numeric code works either way (SG-AUTH-01).
+          emailRedirectTo: currentAuthRedirectURL() ?? undefined,
         },
       });
       if (error) throw authError(error);

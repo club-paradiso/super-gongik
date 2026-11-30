@@ -2265,6 +2265,11 @@
               ]
             },
             "headline": "확인된 항목만 금액을 보여요. 나머지는 아래 조건이 채워져야 계산해요.",
+            "availability": {
+              "status": "AVAILABLE",
+              "policyYear": 2026,
+              "message": ""
+            },
             "unresolved": [
               "이전 복무 경력(병역법 시행령 제62조제2항) 여부를 알려 주셔야 보수 등급을 정할 수 있어요.",
               "중식비·교통비: 복무형태와 근무 요일을 먼저 확인해 주세요. (필요: 복무형태(주간 출퇴근 여부), 근무 요일)"
@@ -2747,6 +2752,11 @@
               ]
             },
             "headline": "확인된 항목만 금액을 보여요. 나머지는 아래 조건이 채워져야 계산해요.",
+            "availability": {
+              "status": "AVAILABLE",
+              "policyYear": 2026,
+              "message": ""
+            },
             "unresolved": [
               "이전 복무 경력(병역법 시행령 제62조제2항) 여부를 알려 주셔야 보수 등급을 정할 수 있어요.",
               "중식비·교통비: 복무형태와 근무 요일을 먼저 확인해 주세요. (필요: 복무형태(주간 출퇴근 여부), 근무 요일)"
@@ -2783,6 +2793,57 @@
       "expected": {
         "ok": true,
         "value": "2028-02-28"
+      }
+    },
+    {
+      "id": "discharge assessment, standard",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-05-29"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-02-28",
+          "certainty": "STANDARD",
+          "alternative": null,
+          "note": null
+        }
+      }
+    },
+    {
+      "id": "discharge assessment, month end (Feb)",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-05-31"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-02-28",
+          "certainty": "MONTH_END_UNVERIFIED",
+          "alternative": "2028-02-29",
+          "note": "끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 2028-02-28 또는 2028-02-29일 수 있어요. 복무기관이나 병무청에서 받은 날짜로 확인해 주세요."
+        }
+      }
+    },
+    {
+      "id": "discharge assessment, month end (30-day month)",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-07-31"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-04-29",
+          "certainty": "MONTH_END_UNVERIFIED",
+          "alternative": "2028-04-30",
+          "note": "끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 2028-04-29 또는 2028-04-30일 수 있어요. 복무기관이나 병무청에서 받은 날짜로 확인해 주세요."
+        }
       }
     }
   ]

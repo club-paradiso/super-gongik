@@ -16,6 +16,7 @@ import {
   SERVICE_DAY_METRICS,
 } from "@super-gongik/domain";
 import {
+  compensationAvailabilityCaption,
   currentPayStepOrdinal,
   derivePayBandSchedule,
   type PayBandSchedule,
@@ -475,6 +476,14 @@ function buildPay(
       caption: "기본 보수 · 식비·교통비는 확인 후 더해요",
       band,
     };
+  }
+  // A year whose standard is not verified yet is not something the user can
+  // fix in 내 정보: say so instead of asking for input (SG-POL-02).
+  const policyCaption = compensationAvailabilityCaption(
+    compensation.availability,
+  );
+  if (policyCaption) {
+    return { kind: "PENDING", caption: policyCaption, band };
   }
   return {
     kind: "PENDING",

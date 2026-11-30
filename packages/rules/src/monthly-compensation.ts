@@ -25,6 +25,10 @@ import {
   calculateTransportAllowance,
 } from "./compensation";
 import { deriveMonthNonPayableDates } from "./non-payable-days";
+import {
+  compensationPolicyAvailability,
+  type CompensationAvailability,
+} from "./compensation-availability";
 import { selectRuleByDate } from "./selector";
 import { deriveMonthServiceDays, type MonthServiceDays } from "./service-days";
 
@@ -106,6 +110,12 @@ export type MonthlyCompensationEvaluation = {
     sources: Array<RuleSourceReference & { sha256: string | null }>;
   } | null;
   headline: string;
+  /**
+   * Why the month can or cannot be calculated. A policy reason (e.g. the
+   * year's standard is not verified yet) is kept apart from inputs the user
+   * can supply, so the UI never asks the user to fix something they cannot.
+   */
+  availability: CompensationAvailability;
   /** Plain statements of what cannot be calculated yet and why. */
   unresolved: string[];
   assumptions: string[];
@@ -131,6 +141,7 @@ function unsupported(
   month: YearMonth,
   asOfDate: DateOnly,
   headline: string,
+  availability: CompensationAvailability,
 ): MonthlyCompensationEvaluation {
   return {
     status: "UNSUPPORTED",
@@ -144,6 +155,7 @@ function unsupported(
     basePayAdjustment: null,
     rule: null,
     headline,
+    availability,
     unresolved: [headline],
     assumptions: [],
     warnings: [],
@@ -196,23 +208,27 @@ export function evaluateMonthlyCompensation(
   // its own effective date, and refuse a month the rule changes within.
   const selection = selectRuleByDate("COMPENSATION", bundles, asOfDate);
   if (selection.status !== "SUPPORTED") {
-    return unsupported(
-      month,
-      asOfDate,
-      `${asOfDate}에 적용되는 검증된 보수 규칙이 없어 계산하지 않아요.`,
-    );
+    const availability = compensationPolicyAvailability(asOfDate, { bundles });
+    return unsupported(month, asOfDate, availability.message, availability);
   }
   const bundle = selection.rule;
+  const policyYear = Number(asOfDate.slice(0, 4));
   for (const edge of [first, last]) {
     const other = selectRuleByDate("COMPENSATION", bundles, edge);
     if (other.status !== "SUPPORTED" || other.rule.version !== bundle.version) {
-      return unsupported(
-        month,
-        asOfDate,
-        `${month} 안에서 적용 규칙이 달라져 이 달은 계산하지 않아요.`,
-      );
+      const headline = `${month} 안에서 적용 규칙이 달라져 이 달은 계산하지 않아요.`;
+      return unsupported(month, asOfDate, headline, {
+        status: "RULE_CHANGES_WITHIN_MONTH",
+        policyYear,
+        message: headline,
+      });
     }
   }
+  const outside = (headline: string): CompensationAvailability => ({
+    status: "OUTSIDE_SERVICE_PERIOD",
+    policyYear,
+    message: headline,
+  });
   const ruleInput = { calculationDate: asOfDate, bundles };
   const rule = {
     id: bundle.ruleId,
@@ -235,18 +251,16 @@ export function evaluateMonthlyCompensation(
 
   const progress = calculateServiceProgress(profile, last);
   if (progress.state === "NOT_STARTED") {
+    const headline = "소집 전 달의 보수는 계산하지 않아요.";
     return {
-      ...unsupported(month, asOfDate, "소집 전 달의 보수는 계산하지 않아요."),
+      ...unsupported(month, asOfDate, headline, outside(headline)),
       rule,
     };
   }
   if (profile.expectedDischargeDate < first) {
+    const headline = "소집해제 이후 달의 보수는 계산하지 않아요.";
     return {
-      ...unsupported(
-        month,
-        asOfDate,
-        "소집해제 이후 달의 보수는 계산하지 않아요.",
-      ),
+      ...unsupported(month, asOfDate, headline, outside(headline)),
       rule,
     };
   }
@@ -653,6 +667,7 @@ export function evaluateMonthlyCompensation(
     headline: complete
       ? `${month} 지급 기준 합계를 모든 항목이 확인된 상태로 계산했어요.`
       : "확인된 항목만 금액을 보여요. 나머지는 아래 조건이 채워져야 계산해요.",
+    availability: { status: "AVAILABLE", policyYear, message: "" },
     unresolved,
     assumptions,
     warnings,

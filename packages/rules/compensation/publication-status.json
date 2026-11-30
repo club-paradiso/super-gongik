@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "0.1.0",
+  "ruleId": "kr.mma.social-service.compensation",
+  "description": "What is known about compensation standards for years after the newest verified bundle. It never supplies amounts; it only decides which explanation the app shows while a year cannot be calculated. Allowed statuses: PUBLICATION_UNVERIFIED, NOT_YET_PUBLISHED, PUBLISHED_VERIFICATION_PENDING, RETRIEVAL_BLOCKED. A year with no entry is PUBLICATION_UNVERIFIED.",
+  "years": {
+    "2027": {
+      "status": "PUBLICATION_UNVERIFIED",
+      "checkedAt": "2026-11-30",
+      "summary": "2027년 병 봉급과 2027년도 사회복무요원 보수 등 지급 기준을 공식 원문으로 확인하지 못했다. 공무원보수규정 별표 13은 기준일 2027-01-01로 조회해도 2026. 1. 2. 개정본(병장 1,500,000원 등)이지만, 2026년 값은 2026. 1. 2. 개정·부칙 제2조로 2026. 1. 1. 이후 지급분부터 소급 적용됐으므로 같은 방식의 2027년 개정이 아직 남아 있을 수 있다. 따라서 현재 별표 값을 2027년 금액으로 쓰지 않는다.",
+      "evidence": [
+        {
+          "title": "공무원보수규정 [별표 13] 군인의 봉급표 (기준일 2027-01-01 조회)",
+          "authority": "대한민국 (대통령령)",
+          "url": "https://www.law.go.kr/법령/공무원보수규정",
+          "identifier": "법령ID 002298; 2027-01-01 기준 시행본 제36547호(2026.7.30. 공포, 2026.12.3. 시행), MST 288433",
+          "retrievedAt": "2026-11-30",
+          "retrievalPath": "법제처 국가법령정보 (korean-law MCP get_annexes date=2027-01-01)",
+          "observation": "별표 13 표제 '<개정 2026. 1. 2.>', 비고 6 '병: 이등병 750,000원, 일등병 900,000원, 상등병 1,200,000원, 병장 1,500,000원'. 2027년 개정 공포는 조회되지 않음."
+        },
+        {
+          "title": "2027년도 사회복무요원 보수 등 지급 기준",
+          "authority": "병무청 사회복무국",
+          "url": "https://open.mma.go.kr/caisGGGS/board/boardList.do?gesipan_id=16",
+          "retrievedAt": "2026-11-30",
+          "retrievalPath": "not retrieved: the build environment cannot reach open.mma.go.kr (same blocker as issue #19)",
+          "observation": "게시 여부를 확인하지 못함 (중식비 최소기준·교통비 기준 포함)."
+        }
+      ]
+    }
+  }
+}
