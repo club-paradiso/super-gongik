@@ -54,7 +54,7 @@ public actor CoreRuntime {
     /// - Parameter installation: this installation's id for writer-lineage
     ///   binding (SG-SYNC-01); `nil` installs no `installationId` host function.
     public init(
-        storage: FileKeyValueStore?, cloud: CoreCloudServices? = nil,
+        storage: (any KeyValueStoring)?, cloud: CoreCloudServices? = nil,
         installation: (any InstallationIdentifying)? = KeychainInstallationIdentity(), bundle: Bundle? = nil
     ) throws {
         let bundle = bundle ?? Bundle.module
@@ -81,7 +81,7 @@ public actor CoreRuntime {
     }
 
     private static func makeContext(
-        storage: FileKeyValueStore?, cloud: CoreCloudServices?, installation: (any InstallationIdentifying)?,
+        storage: (any KeyValueStoring)?, cloud: CoreCloudServices?, installation: (any InstallationIdentifying)?,
         queue: DispatchSerialQueue, events: AsyncStream<Data>.Continuation, bundle: Bundle
     ) throws -> (JSContext, JSValue, String) {
         guard let context = JSContext() else { throw CoreError.javaScript("JSContext unavailable") }
@@ -198,10 +198,25 @@ public actor CoreRuntime {
 
 /// The `__sgHost` object: synchronous native services the bundle may use.
 enum NativeHost {
-    static func make(storage: FileKeyValueStore?) -> [String: Any] {
+    /// A failed read as the bridge carries it (`host.ts`): `{ error }`, which
+    /// the storage adapter turns into a rejected promise. Never `null` or
+    /// `[]`: the repository would take an unreadable document for a first
+    /// launch, and a wipe would skip recovery copies it could not list.
+    static func readFailure(_ error: Error) -> [String: String] {
+        ["error": String(describing: error)]
+    }
+
+    static func make(storage: (any KeyValueStoring)?) -> [String: Any] {
         let kvGet: @convention(block) (String) -> Any = { key in
-            guard let storage, let value = try? storage.get(key) else { return NSNull() }
-            return value
+            // No storage (pure-function runtimes): nothing is stored, and
+            // every write below is refused.
+            guard let storage else { return NSNull() }
+            do {
+                if let value = try storage.get(key) { return value }
+                return NSNull()
+            } catch {
+                return readFailure(error)
+            }
         }
         let kvSet: @convention(block) (String, String) -> Any = { key, value in
             guard let storage else { return "no storage" }
@@ -221,8 +236,13 @@ enum NativeHost {
                 return String(describing: error)
             }
         }
-        let kvKeys: @convention(block) () -> [String] = {
-            (try? storage?.keys()) ?? []
+        let kvKeys: @convention(block) () -> Any = {
+            guard let storage else { return [String]() }
+            do {
+                return try storage.keys()
+            } catch {
+                return readFailure(error)
+            }
         }
         let kvCompareAndSet: @convention(block) (String, JSValue, String) -> Any = { key, expected, value in
             guard let storage else { return "no storage" }

@@ -21,7 +21,8 @@ Keys are the web's: `super-gongik:data:v2`, `…:previous`, `…:pre-restore`,
 | atomic replace, failed write keeps old value | `FileKeyValueStore` (`Data.write(.atomic)`)     | `FileKeyValueStoreTests.overwriteIsAtomicReplacement` |
 | exact round trip of text                     | `FileKeyValueStore`                             | `roundTripsExactText`                                 |
 | compare-and-set                              | `FileKeyValueStore` under one lock              | `compareAndSetOnlyWritesOverExpectedValue`            |
-| unreadable bytes are returned, never dropped | `FileKeyValueStore`                             | `unreadableBytesAreReturnedNotDropped`                |
+| non-UTF-8 bytes are a read error, kept as is | `FileKeyValueStore`                             | `invalidUTF8IsAReadErrorAndBytesAreKept`              |
+| a failed read is never "nothing stored"      | bridge (`NativeHost`, `host.ts`)                | `StorageFailureTests`, native-core `host.test.ts`     |
 | validation on read and write, migrations     | shared repository (JS)                          | fixtures `backup` (v2 migration), domain Vitest       |
 | previous generation kept on save             | shared repository                               | `ModelDecodingTests.storeLifecycle`                   |
 | corrupt document quarantined, not reset      | shared repository                               | `ModelDecodingTests.corruptDocument`                  |
@@ -35,6 +36,12 @@ The banner in `StorageNoticeBanner.swift` shows MIGRATED, RECOVERED,
 CORRUPT and NEWER_VERSION from the repository, offers to save the
 quarantined original as a file, and cannot be dismissed for
 NEWER_VERSION (writing stays disabled until the app is updated).
+
+A storage read error (a file that cannot be read, bytes that are not UTF-8,
+a directory that cannot be listed) reaches the shared store as a failure.
+The store then opens an empty, read-only document with an error, and the
+app shows a startup failure instead of onboarding; nothing is written. A
+wipe whose recovery copies cannot be listed reports failure.
 
 ## Clean install, upgrade, deletion
 

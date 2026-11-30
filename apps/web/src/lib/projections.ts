@@ -5,6 +5,7 @@ import {
   isLive,
   yearMonthOf,
   type DateOnly,
+  type YearMonth,
   type LeaveLedger,
   type ServiceEvent,
   type ServiceProfile,
@@ -42,6 +43,35 @@ export function buildLedgerForProfile(
   });
 }
 
+/**
+ * The compensation engine's record inputs for `month`, assembled from the
+ * stored document. Every screen (home, money, native) goes through here so
+ * the same records always yield the same evaluation: the month's own
+ * confirmation plus every confirmed month, because a prior month's
+ * confirmation (e.g. its holidays) can decide which dates an earlier
+ * ordinary sick-leave streak charged (SG-CALC-03).
+ */
+export function compensationInputs(data: UserData, month: YearMonth) {
+  return {
+    events: data.events,
+    attendance: findAttendanceMonth(data.attendanceMonths, month),
+    attendanceMonths: data.attendanceMonths,
+  };
+}
+
+/** Compensation for the calendar month containing `asOfDate`. */
+export function evaluateCompensation(
+  data: UserData,
+  profile: ServiceProfile,
+  asOfDate: DateOnly,
+): MonthlyCompensationEvaluation {
+  return evaluateMonthlyCompensation(
+    profile,
+    asOfDate,
+    compensationInputs(data, yearMonthOf(asOfDate)),
+  );
+}
+
 export type AppProjection = {
   progress: ReturnType<typeof calculateServiceProgress>;
   ledger: LeaveLedger;
@@ -69,13 +99,7 @@ export function buildAppProjection(
   return {
     progress: calculateServiceProgress(profile, today),
     ledger,
-    compensation: evaluateMonthlyCompensation(profile, today, {
-      events: data.events,
-      attendance: findAttendanceMonth(
-        data.attendanceMonths,
-        yearMonthOf(today),
-      ),
-    }),
+    compensation: evaluateCompensation(data, profile, today),
     workdays: deriveServiceWorkdays({
       profile,
       events: data.events,

@@ -1,5 +1,22 @@
 import Foundation
 
+/// The synchronous storage operations the core's host functions call
+/// (`NativeHost` in SGCore). `FileKeyValueStore` is the app's
+/// implementation; tests substitute stores that fail on purpose.
+///
+/// Every method throws when storage itself fails. A failed read must throw,
+/// never come back as `nil` or `[]`: the repository treats "nothing stored"
+/// as a first launch and would later write over the real document.
+public protocol KeyValueStoring: Sendable {
+    func get(_ key: String) throws -> String?
+    func set(_ key: String, _ value: String) throws
+    func remove(_ key: String) throws
+    func keys() throws -> [String]
+    /// Writes `value` only if the key still holds exactly `expected`
+    /// (nil = absent). Returns whether it wrote.
+    func compareAndSet(_ key: String, expected: String?, value: String) throws -> Bool
+}
+
 /// The native implementation of the domain's `KeyValueStorage` port
 /// (`packages/domain/src/store/repository.ts`): one file per key in a private
 /// directory.
@@ -13,24 +30,30 @@ import Foundation
 ///   rename): a reader sees the old value or the new one, never a mix, and a
 ///   failed write leaves the old value.
 /// - `set` throws on any failure, including a full disk.
-/// - `get` returns exactly the string last written, or nil.
+/// - `get` returns exactly the string last written, or nil. A file that
+///   cannot be read, or whose bytes are not UTF-8, is a read error: it is
+///   never decoded with replacement characters (the next save would then
+///   replace the original bytes for good) and never reported as absent.
 /// - `compareAndSet` checks and writes under one lock.
 ///
 /// Files use `completeUntilFirstUserAuthentication` protection: encrypted at
 /// rest while the device has not been unlocked since boot, readable afterwards
 /// so day-change refreshes and notifications scheduling work in the
 /// background. Values never leave the device through this type.
-public final class FileKeyValueStore: @unchecked Sendable {
+public final class FileKeyValueStore: KeyValueStoring, @unchecked Sendable {
     public enum StoreError: Error, Equatable, CustomStringConvertible {
         case unavailable(String)
         case writeFailed(String)
         case invalidKey
+        /// The stored bytes are not UTF-8 text. They are left on disk as is.
+        case notUTF8
 
         public var description: String {
             switch self {
             case .unavailable(let detail): "storage unavailable (\(detail))"
             case .writeFailed(let detail): "write failed (\(detail))"
             case .invalidKey: "invalid key"
+            case .notUTF8: "stored bytes are not UTF-8"
             }
         }
     }
@@ -133,15 +156,21 @@ public final class FileKeyValueStore: @unchecked Sendable {
     private func unlockedGet(_ key: String) throws -> String? {
         let file = try url(for: key)
         guard fileManager.fileExists(atPath: file.path) else { return nil }
+        let data: Data
         do {
-            let data = try Data(contentsOf: file)
-            // Bytes that are not UTF-8 are returned as nil-free replacement
-            // text so the repository's decoder sees "unreadable" and
-            // quarantines them, rather than this layer silently dropping them.
-            return String(decoding: data, as: UTF8.self)
+            data = try Data(contentsOf: file)
         } catch {
             throw StoreError.unavailable(Self.describe(error))
         }
+        // `String(decoding:as:)` alone turns invalid bytes into U+FFFD, so
+        // the quarantine copy and the next save would hold altered text and
+        // the original bytes would be lost. Accept the text only if it
+        // encodes back to exactly the stored bytes (valid UTF-8 always does,
+        // a byte-order mark included); otherwise this is a read error, which
+        // keeps the document read-only with the file untouched.
+        let text = String(decoding: data, as: UTF8.self)
+        guard Data(text.utf8) == data else { throw StoreError.notUTF8 }
+        return text
     }
 
     private func unlockedSet(_ key: String, _ value: String) throws {

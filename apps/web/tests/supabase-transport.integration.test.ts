@@ -49,7 +49,7 @@ const NATIVE_CLIENT = process.env.SUPER_GONGIK_IT_CLIENT === "native";
 const REST_URL = process.env.SUPER_GONGIK_IT_REST_URL;
 const SECRET = process.env.SUPER_GONGIK_IT_JWT_SECRET;
 const USERS = (process.env.SUPER_GONGIK_IT_USERS ?? "").split(",");
-const enabled = Boolean(REST_URL && SECRET && USERS.length >= 5);
+const enabled = Boolean(REST_URL && SECRET && USERS.length >= 6);
 
 function sign(claims: Record<string, unknown>) {
   const encode = (value: unknown) =>
@@ -248,7 +248,8 @@ const records = (data: UserData) =>
 describe.skipIf(!enabled)(
   `Supabase transport against PostgREST + RLS (${NATIVE_CLIENT ? "native iOS client" : "supabase-js"})`,
   () => {
-    const [userA, userB, userC, userD, userE] = USERS as [
+    const [userA, userB, userC, userD, userE, userF] = USERS as [
+      string,
       string,
       string,
       string,
@@ -448,6 +449,74 @@ describe.skipIf(!enabled)(
       expect(hidden.error).not.toBeNull();
     });
 
+    it("refuses writes over the storage limits as QUOTA_EXCEEDED and writes nothing", async () => {
+      const transport = transportFor(userF);
+      const { generation } = await transport.ensureAccount();
+      const profile = await transport.push({
+        generation,
+        deviceId: "phone-f",
+        items: [
+          {
+            collection: "profile",
+            recordId: "profile-f",
+            baseSeq: null,
+            schemaVersion: 3,
+            payload: { id: "profile-f" },
+          },
+        ],
+      });
+      expect(profile.kind).toBe("OK");
+
+      const event = (id: string, padBytes: number) => ({
+        collection: "events",
+        recordId: id,
+        baseSeq: null,
+        schemaVersion: 3,
+        payload: {
+          id,
+          serviceProfileId: "profile-f",
+          pad: "x".repeat(padBytes),
+        },
+      });
+      // A valid record and one above the 64 KiB record limit: the whole
+      // request is refused (SGQ02) and neither is stored.
+      await expect(
+        transport.push({
+          generation,
+          deviceId: "phone-f",
+          items: [event("small", 10), event("too-big", 70_000)],
+        }),
+      ).rejects.toMatchObject({
+        name: "SyncTransportError",
+        category: "QUOTA_EXCEEDED",
+        code: "SGQ02",
+      });
+      const pulled = await transport.pull({
+        generation,
+        afterSeq: 0,
+        limit: 1000,
+      });
+      if (pulled.kind !== "OK") throw new Error(pulled.kind);
+      expect(pulled.rows.map((row) => row.recordId)).toEqual(["profile-f"]);
+      expect(pulled.account.lastSeq).toBe(1);
+
+      // A backup file above 10 MiB (SGQ05).
+      await expect(
+        transport.uploadBackup({
+          generation,
+          text: "x".repeat(10 * 1024 * 1024 + 1),
+          exportedAt: "2026-11-30T00:00:00.000Z",
+          schemaVersion: 3,
+          formatVersion: 2,
+          digest: null,
+        }),
+      ).rejects.toMatchObject({
+        category: "QUOTA_EXCEEDED",
+        code: "SGQ05",
+      });
+      expect(await transport.listBackups()).toEqual([]);
+    });
+
     it("a transport pinned to A never sends a request once the session is B", async () => {
       let requests = 0;
       const pinnedToA = transportFor(
@@ -527,5 +596,11 @@ describe("Supabase error categories", () => {
     expect(categorize(406, { code: "PGRST116" })).toBe("NOT_FOUND");
     expect(categorize(500, { code: "XX000" })).toBe("SERVER");
     expect(categorize(404, { code: "PGRST202" })).toBe("SERVER");
+    // Storage limits (supabase/migrations/*_sync_quotas.sql).
+    for (const code of ["SGQ01", "SGQ02", "SGQ03", "SGQ04", "SGQ05", "SGQ06"]) {
+      expect(categorize(400, { code })).toBe("QUOTA_EXCEEDED");
+    }
+    expect(categorize(400, { code: "SGQ" })).toBe("SERVER");
+    expect(categorize(400, { code: "23514" })).toBe("SERVER");
   });
 });

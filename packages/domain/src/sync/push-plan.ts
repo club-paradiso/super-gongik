@@ -154,3 +154,52 @@ function shouldPush(
     }
   }
 }
+
+/** Default byte budget of one push request (half the server's 8 MiB limit). */
+export const DEFAULT_PUSH_BATCH_BYTES = 4 * 1024 * 1024;
+
+/** UTF-8 length of a string, without TextEncoder (absent in JavaScriptCore). */
+function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+      // A surrogate pair is one 4-byte code point.
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+/**
+ * Split push items into requests of at most `maxItems` items and, where
+ * possible, `maxBytes` of payload JSON. Order is kept; an item larger than
+ * `maxBytes` on its own goes alone (the server decides on it).
+ */
+export function pushBatches(
+  items: readonly PushItem[],
+  maxItems: number,
+  maxBytes: number,
+): PushItem[][] {
+  const batches: PushItem[][] = [];
+  let current: PushItem[] = [];
+  let currentBytes = 0;
+  for (const item of items) {
+    const bytes = utf8Length(JSON.stringify(item.payload));
+    if (
+      current.length > 0 &&
+      (current.length >= maxItems || currentBytes + bytes > maxBytes)
+    ) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(item);
+    currentBytes += bytes;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}

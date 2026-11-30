@@ -317,16 +317,19 @@ struct AttendanceEditorView: View {
 
     private func save() async {
         guard let runtime = model.core else { return }
-        let draft: JSONValue = .object([
-            "month": .string(monthText),
-            "nonWorkingDates": .array(nonWorking.sorted().map { .string($0.description) }),
-            "decisions": (try? JSONValue.from(Array(decisions.values))) ?? .array([]),
-            "hadNonPayableAbsence": .bool(hadAbsence),
-            "nonPayableDates": .array(nonPayable.sorted().map { .string($0.description) }),
-            "nonPayableDatesConfirmed": .bool(nonPayableConfirmed),
-            "roundingPolicy": rounding.isEmpty ? .null : .string(rounding),
-        ])
         do {
+            // A failed encoding must not become `[]`: that saved the month
+            // with every 식비/교통비 answer erased. It fails the save instead.
+            let decisionsJSON = try JSONValue.from(Array(decisions.values))
+            let draft: JSONValue = .object([
+                "month": .string(monthText),
+                "nonWorkingDates": .array(nonWorking.sorted().map { .string($0.description) }),
+                "decisions": decisionsJSON,
+                "hadNonPayableAbsence": .bool(hadAbsence),
+                "nonPayableDates": .array(nonPayable.sorted().map { .string($0.description) }),
+                "nonPayableDatesConfirmed": .bool(nonPayableConfirmed),
+                "roundingPolicy": rounding.isEmpty ? .null : .string(rounding),
+            ])
             let outcome = try await runtime.decode(
                 RunOutcome.self, from: await runtime.callJSONAsync("saveAttendance", [draft.jsonText, model.today.description]))
             await model.reloadAfterExternalWrite()
