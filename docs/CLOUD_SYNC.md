@@ -315,6 +315,12 @@ account lock.
   `search_path = ''`. A trigger refuses direct table writes without the
   functions' transaction-local flag, so even the owner's client cannot
   bypass the generation/seq rules through PostgREST.
+- Per-account storage limits (records, record size, account bytes, push
+  size, backup size and total) are enforced inside the RPCs under the
+  account lock; a refused write raises `SGQnn`, writes nothing and reaches
+  the client as `QUOTA_EXCEEDED`. Pulls, deletes, reset and account deletion
+  are never limited. Limits, reasoning, deployment and rollback:
+  [DB_QUOTAS.md](./DB_QUOTAS.md).
 - Tables are not added to a Realtime publication; there is no subscription
   path.
 - Diagnostics (`SyncDiagnostic`) carry phases, counts, durations and
@@ -395,8 +401,10 @@ Tests:
 - `pnpm test` — deterministic, no network: engine scenarios against the
   in-memory reference server (`packages/domain/tests/sync-*.test.ts`), web
   controller tests.
-- `supabase/tests/run-db-tests.sh` — migrations + SQL policy tests on any
-  PostgreSQL 15+ (CI: `database` job).
+- `supabase/tests/run-db-tests.sh` — migrations + SQL policy and quota
+  tests on any PostgreSQL 15+ with `dblink` (CI: `database` job), plus
+  upgrade tests (`supabase/tests/upgrade/`: data written before a migration
+  survives it).
 - `supabase/tests/run-integration.sh` — PostgREST + PostgreSQL end-to-end
   (CI: `database` job). Auth tokens are signed locally; Supabase Auth itself
   is not exercised there.

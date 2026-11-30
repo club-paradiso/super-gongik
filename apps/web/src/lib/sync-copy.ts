@@ -39,7 +39,13 @@ export function syncLabel(state: CloudState): { text: string; tone: SyncTone } {
     case "OFFLINE":
       return { text: "오프라인 · 변경사항 저장됨", tone: "neutral" };
     case "ERROR":
-      return { text: "동기화 대기 · 다시 시도 예정", tone: "neutral" };
+      // Retrying cannot fix a full cloud: say so instead of "다시 시도 예정".
+      return sync.error === "QUOTA_EXCEEDED"
+        ? {
+            text: "클라우드 저장 한도 초과 · 이 기기에 저장됨",
+            tone: "attention",
+          }
+        : { text: "동기화 대기 · 다시 시도 예정", tone: "neutral" };
     case "BLOCKED":
       return sync.block?.reason === "AUTH"
         ? { text: "다시 로그인 필요", tone: "attention" }
@@ -54,6 +60,31 @@ export function syncLabel(state: CloudState): { text: string; tone: SyncTone } {
       if (sync.dirty) return { text: "동기화 대기", tone: "neutral" };
       return { text: "동기화됨", tone: "ok" };
   }
+}
+
+/**
+ * Shown when the server refused a sync push for the account's storage limit
+ * (`SGQ01`-`SGQ04`). Nothing of the refused push was written; local data is
+ * untouched.
+ */
+export const SYNC_QUOTA_NOTICE =
+  "이 계정의 클라우드 저장 한도를 넘어 일부 변경사항을 올리지 못했어요. 올리지 못한 변경사항을 포함해 이 기기의 기록은 그대로 저장돼 있어요. 계속 올라가지 않으면 '클라우드 데이터 삭제'로 클라우드를 비운 뒤 다시 동기화해 보세요.";
+
+/**
+ * Message for a refused cloud backup upload, or null when `error` is not a
+ * quota refusal. `SGQ05`: the file is too large; `SGQ06`: kept backups full.
+ */
+export function backupQuotaMessage(error: unknown): string | null {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    (error as { category?: unknown }).category !== "QUOTA_EXCEEDED"
+  ) {
+    return null;
+  }
+  return (error as { code?: unknown }).code === "SGQ05"
+    ? "백업 파일이 클라우드 백업 한도(10MB)보다 커서 올리지 못했어요. 파일로 내보내기는 그대로 쓸 수 있어요."
+    : "클라우드 백업 저장 공간(32MB)이 가득 차서 올리지 못했어요. 기존 백업은 그대로예요. 오래된 백업을 지운 뒤 다시 시도해 주세요.";
 }
 
 export const AUTH_ERROR_COPY: Record<AuthErrorKind, string> = {

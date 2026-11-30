@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  SyncTransportError,
   buildServiceProfile,
   type ServiceProfileInput,
   type SyncConflict,
+  type SyncStatus,
 } from "@super-gongik/domain";
 
-import { conflictSides } from "../src/lib/sync-copy";
+import type { CloudState } from "../src/lib/sync/cloud-controller";
+import {
+  backupQuotaMessage,
+  conflictSides,
+  syncLabel,
+} from "../src/lib/sync-copy";
 
 const base: ServiceProfileInput = {
   callUpDate: "2025-12-17",
@@ -87,5 +94,57 @@ describe("profile conflict sides", () => {
     );
     expect(sides.local).toBe("소집일 2025-12-17 · 소집해제 예정 2027-09-16");
     expect(sides.cloud).toBe(sides.local);
+  });
+});
+
+describe("storage limit copy", () => {
+  const signedIn = (sync: Partial<SyncStatus>): CloudState =>
+    ({
+      phase: "SIGNED_IN",
+      restricted: false,
+      email: null,
+      userId: "u",
+      accountSession: "s",
+      authError: null,
+      notice: null,
+      diagnostics: [],
+      sync: {
+        phase: "ERROR",
+        block: null,
+        error: null,
+        conflicts: [],
+        held: [],
+        lastSyncedAt: null,
+        dirty: true,
+        generation: 1,
+        lastSummary: null,
+        localRevision: null,
+        ...sync,
+      },
+    }) as CloudState;
+
+  it("does not promise a retry when the cloud is full", () => {
+    expect(syncLabel(signedIn({ error: "QUOTA_EXCEEDED" }))).toEqual({
+      text: "클라우드 저장 한도 초과 · 이 기기에 저장됨",
+      tone: "attention",
+    });
+    expect(syncLabel(signedIn({ error: "SERVER" })).text).toBe(
+      "동기화 대기 · 다시 시도 예정",
+    );
+  });
+
+  it("explains refused backup uploads by cause, and only quota refusals", () => {
+    expect(
+      backupQuotaMessage(
+        new SyncTransportError("QUOTA_EXCEEDED", "QUOTA_EXCEEDED", "SGQ05"),
+      ),
+    ).toContain("10MB");
+    expect(
+      backupQuotaMessage(
+        new SyncTransportError("QUOTA_EXCEEDED", "QUOTA_EXCEEDED", "SGQ06"),
+      ),
+    ).toContain("오래된 백업을 지운 뒤");
+    expect(backupQuotaMessage(new SyncTransportError("NETWORK"))).toBeNull();
+    expect(backupQuotaMessage(new Error("x"))).toBeNull();
   });
 });

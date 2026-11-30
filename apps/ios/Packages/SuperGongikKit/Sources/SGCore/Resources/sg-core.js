@@ -9816,6 +9816,44 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		}
 	}
+	/** Default byte budget of one push request (half the server's 8 MiB limit). */
+	const DEFAULT_PUSH_BATCH_BYTES = 4194304;
+	/** UTF-8 length of a string, without TextEncoder (absent in JavaScriptCore). */
+	function utf8Length(text) {
+		let bytes = 0;
+		for (let index = 0; index < text.length; index += 1) {
+			const unit = text.charCodeAt(index);
+			if (unit < 128) bytes += 1;
+			else if (unit < 2048) bytes += 2;
+			else if (unit >= 55296 && unit <= 56319 && index + 1 < text.length) {
+				bytes += 4;
+				index += 1;
+			} else bytes += 3;
+		}
+		return bytes;
+	}
+	/**
+	* Split push items into requests of at most `maxItems` items and, where
+	* possible, `maxBytes` of payload JSON. Order is kept; an item larger than
+	* `maxBytes` on its own goes alone (the server decides on it).
+	*/
+	function pushBatches(items, maxItems, maxBytes) {
+		const batches = [];
+		let current = [];
+		let currentBytes = 0;
+		for (const item of items) {
+			const bytes = utf8Length(JSON.stringify(item.payload));
+			if (current.length > 0 && (current.length >= maxItems || currentBytes + bytes > maxBytes)) {
+				batches.push(current);
+				current = [];
+				currentBytes = 0;
+			}
+			current.push(item);
+			currentBytes += bytes;
+		}
+		if (current.length > 0) batches.push(current);
+		return batches;
+	}
 
 //#endregion
 //#region ../domain/src/sync/state.ts
@@ -9907,9 +9945,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 //#region ../domain/src/sync/transport.ts
 	var SyncTransportError = class extends Error {
 		category;
-		constructor(category, message = category) {
+		code;
+		constructor(category, message = category, code = null) {
 			super(message);
 			this.category = category;
+			this.code = code;
 			this.name = "SyncTransportError";
 		}
 	};
@@ -9993,6 +10033,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const now = options.now ?? (() => /* @__PURE__ */ new Date());
 		const pageSize = options.pageSize ?? 500;
 		const pushBatchSize = options.pushBatchSize ?? 200;
+		const pushBatchBytes = options.pushBatchBytes ?? 4194304;
 		const maxRounds = options.maxRounds ?? 3;
 		const listeners = /* @__PURE__ */ new Set();
 		let status = {
@@ -10186,8 +10227,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					forced = /* @__PURE__ */ new Set();
 					let stale = false;
 					const recordByKey = new Map(localRecords(data).map((item) => [item.key, item]));
-					for (let index = 0; index < items.length; index += pushBatchSize) {
-						const batch = items.slice(index, index + pushBatchSize);
+					for (const batch of pushBatches(items, pushBatchSize, pushBatchBytes)) {
 						const response = await options.transport.push({
 							generation: state.generation,
 							deviceId: data.deviceId,
@@ -19548,7 +19588,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				text: "오프라인 · 변경사항 저장됨",
 				tone: "neutral"
 			};
-			case "ERROR": return {
+			case "ERROR": return sync.error === "QUOTA_EXCEEDED" ? {
+				text: "클라우드 저장 한도 초과 · 이 기기에 저장됨",
+				tone: "attention"
+			} : {
 				text: "동기화 대기 · 다시 시도 예정",
 				tone: "neutral"
 			};
@@ -20184,10 +20227,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		kind: literal("OK"),
 		backup: backupInfoSchema
 	}), generationMismatchSchema]);
+	/**
+	* SQLSTATEs the quota migration raises (`supabase/migrations/*_sync_quotas.sql`):
+	* SGQ01 records, SGQ02 record size, SGQ03 account storage, SGQ04 push size,
+	* SGQ05 backup size, SGQ06 backup storage.
+	*/
+	const QUOTA_CODE = /^SGQ\d\d$/;
 	/** Map a Supabase/PostgREST failure to a sanitized category. */
 	function categorize(status, error) {
 		const code = error?.code ?? "";
 		if (status === 0) return "NETWORK";
+		if (QUOTA_CODE.test(code)) return "QUOTA_EXCEEDED";
 		if (status === 401 || code === "28000" || code === "PGRST301" || code === "PGRST302") return "AUTH";
 		if (status === 403 || code === "42501") return "AUTH";
 		if (status === 429) return "RATE_LIMITED";
@@ -20196,7 +20246,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	function fail(status, error) {
 		const category = categorize(status, error);
-		throw new SyncTransportError(category, `${category}${error?.code ? ` (${error.code})` : ""}`);
+		throw new SyncTransportError(category, `${category}${error?.code ? ` (${error.code})` : ""}`, error?.code || null);
 	}
 	function parse(schema, value) {
 		const parsed = schema.safeParse(value);

@@ -10,7 +10,7 @@ import type {
   RejectReason,
   SyncCollection,
 } from "../store/sync-contract";
-import { planPush } from "./push-plan";
+import { DEFAULT_PUSH_BATCH_BYTES, planPush, pushBatches } from "./push-plan";
 import {
   incomingDocument,
   localRecords,
@@ -203,6 +203,13 @@ export type SyncEngineOptions = {
   diagnostics?: (event: SyncDiagnostic) => void;
   pageSize?: number;
   pushBatchSize?: number;
+  /**
+   * Upper bound on the payload JSON (UTF-8 bytes) of one push request. The
+   * server refuses requests above 8 MiB (`SGQ04`, see
+   * `supabase/migrations/*_sync_quotas.sql`); the default stays well below
+   * it so the app itself never hits that limit.
+   */
+  pushBatchBytes?: number;
   maxRounds?: number;
 };
 
@@ -317,6 +324,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const now = options.now ?? (() => new Date());
   const pageSize = options.pageSize ?? 500;
   const pushBatchSize = options.pushBatchSize ?? 200;
+  const pushBatchBytes = options.pushBatchBytes ?? DEFAULT_PUSH_BATCH_BYTES;
   const maxRounds = options.maxRounds ?? 3;
   const listeners = new Set<() => void>();
   let status: SyncStatus = {
@@ -596,8 +604,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
         const recordByKey = new Map(
           localRecords(data).map((item) => [item.key, item]),
         );
-        for (let index = 0; index < items.length; index += pushBatchSize) {
-          const batch = items.slice(index, index + pushBatchSize);
+        for (const batch of pushBatches(items, pushBatchSize, pushBatchBytes)) {
           const response = await options.transport.push({
             generation: state.generation,
             deviceId: data.deviceId,
