@@ -109,3 +109,31 @@ export function createSyncStateStore(
     },
   };
 }
+
+/**
+ * Which account the local document was last synced with (OPERATION
+ * LIBERATION 02-B, SG-PRIV-04). Device-level, next to the per-account
+ * checkpoints and never inside the document or a backup. A wipe of the
+ * device's data removes it (it starts with the app key prefix).
+ */
+export const DOCUMENT_OWNER_KEY = "super-gongik:sync-owner:v1";
+
+export type DocumentOwnerStore = {
+  /** The owning account, or null for records that were never synced. */
+  get(): Promise<string | null>;
+  set(userId: string): Promise<void>;
+};
+
+export function createDocumentOwnerStore(
+  storage: KeyValueStorage,
+): DocumentOwnerStore {
+  return {
+    async get() {
+      const value = await storage.getItem(DOCUMENT_OWNER_KEY);
+      return value && value.length > 0 ? value : null;
+    },
+    async set(userId) {
+      await storage.setItem(DOCUMENT_OWNER_KEY, userId);
+    },
+  };
+}
