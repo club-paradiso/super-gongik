@@ -203,7 +203,11 @@ self.addEventListener("activate", (event) => {
 
 async function status() {
   const names = await caches.keys();
-  const diagnosis = { install: installOutcome, caches: names };
+  const diagnosis = {
+    install: installOutcome,
+    caches: names,
+    fallbacks: networkFallbacks.slice(),
+  };
   if (!names.includes(PRECACHE)) {
     return { version: VERSION, ready: false, assets: 0, ...diagnosis };
   }
@@ -228,12 +232,71 @@ async function status() {
     version: VERSION,
     ready: missing.length === 0,
     assets: manifest.entries.length,
+    fallbacks: diagnosis.fallbacks,
     ...(missing.length ? { missing: missing.slice(0, 5), ...diagnosis } : {}),
   };
 }
 
+/**
+ * Files the page loaded before this worker controlled it (the first visit,
+ * or a page opened before an update) were never seen by the fetch handler:
+ * fonts and lazily loaded chunks above all. The page reports them; only
+ * files of this build are taken, and they usually come from the browser's
+ * HTTP cache, so this costs no extra download (LIB-PWA-09).
+ */
+async function cacheLoadedAssets(urls) {
+  const runtime = await caches.open(RUNTIME);
+  let stored = 0;
+  for (const raw of urls.slice(0, 1000)) {
+    let url;
+    try {
+      url = new URL(raw, self.location.origin);
+    } catch {
+      continue;
+    }
+    if (url.origin !== self.location.origin) continue;
+    if (!BUILD_ASSET_SET.has(url.pathname)) continue;
+    if (await fromAnyCache(url.pathname)) continue;
+    try {
+      const response = await fetch(absolute(url.pathname));
+      if (isStoredResponse(response)) {
+        await runtime.put(absolute(url.pathname), response);
+        stored += 1;
+      }
+    } catch {
+      // Offline or gone: it will be cached the next time it is used online.
+    }
+  }
+  return stored;
+}
+
+/**
+ * Every font file of this build, best effort, so offline screens use the
+ * same typeface everywhere (Korean text spans many Pretendard subsets, and a
+ * screen first opened offline would otherwise fall back to a system font).
+ * Never part of install, so an update is not held up by it; hashed font
+ * files are reused across versions, so this downloads once (D-08).
+ */
+function buildFonts() {
+  return BUILD_ASSETS.filter(
+    (pathname) =>
+      pathname.startsWith("/_next/static/media/") && /\.woff2?$/.test(pathname),
+  );
+}
+
 self.addEventListener("message", (event) => {
   const data = event.data || {};
+  if (data.type === "SG_CACHE_URLS" && Array.isArray(data.urls)) {
+    const port = event.ports && event.ports[0];
+    const urls = data.warmFonts ? [...data.urls, ...buildFonts()] : data.urls;
+    event.waitUntil(
+      cacheLoadedAssets(urls).then(
+        (stored) => port && port.postMessage({ stored }),
+        () => port && port.postMessage({ stored: 0 }),
+      ),
+    );
+    return;
+  }
   if (data.type === "SG_SKIP_WAITING") {
     self.skipWaiting();
     return;
@@ -289,10 +352,26 @@ async function handleNavigation(request, url) {
   }
 }
 
+// The last build files this worker could not answer from its caches and
+// sent to the network (reported by SG_STATUS, for diagnosis only).
+const networkFallbacks = [];
+
+function noteFallback(pathname, outcome) {
+  networkFallbacks.push(`${pathname} ${outcome}`);
+  if (networkFallbacks.length > 20) networkFallbacks.shift();
+}
+
 async function handleBuildAsset(request, url) {
   const cached = await fromAnyCache(url.pathname);
   if (cached) return cached;
-  const response = await fetch(request);
+  let response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    noteFallback(url.pathname, "network error");
+    throw error;
+  }
+  noteFallback(url.pathname, String(response.status));
   if (isStoredResponse(response) && BUILD_ASSET_SET.has(url.pathname)) {
     const copy = response.clone();
     const runtime = await caches.open(RUNTIME);

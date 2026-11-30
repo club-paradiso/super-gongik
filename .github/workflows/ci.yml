@@ -200,7 +200,7 @@ jobs:
           RELEASE_GATE_PROXY_URL: http://127.0.0.1:3001
           RELEASE_GATE_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/webkit-mobile/offline
         run: |
-          SG_PROXY_TARGET=http://127.0.0.1:3000 SG_PROXY_PORT=3001 \
+          SG_PROXY_TARGET=http://127.0.0.1:3000 SG_PROXY_PORT=3001 SG_PROXY_CONTROL_PORT=4001 \
             node scripts/sw-version-proxy.cjs > "$RUNNER_TEMP/sw-proxy.log" 2>&1 &
           timeout 30 bash -c 'until curl -fsS http://127.0.0.1:3001/ >/dev/null; do sleep 1; done'
           node scripts/release-gate-offline.cjs

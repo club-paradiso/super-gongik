@@ -4,6 +4,7 @@ import { RefreshCw, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { captureInstallPrompt } from "@/lib/pwa/install";
+import { reportLoadedAssets } from "@/lib/pwa/loaded-assets";
 import {
   createUpdateController,
   type UpdateController,
@@ -41,6 +42,8 @@ export function PwaRegistrar() {
     created.start().then(
       () => {
         if (active) setController(created);
+        // Keep what this page loaded before the worker controlled it.
+        void reportLoadedAssets(navigator.serviceWorker).catch(() => {});
       },
       () => {
         // Registration refused (private mode, blocked storage): the app still

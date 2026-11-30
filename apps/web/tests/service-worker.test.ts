@@ -294,6 +294,7 @@ describe("service worker install (precache)", () => {
       version: "v1",
       ready: true,
       assets: 12,
+      fallbacks: [],
     });
   });
 
@@ -495,6 +496,67 @@ describe("service worker fetch", () => {
     const page = await worker.request("/somewhere", { mode: "navigate" })!;
     expect(page.status).toBe(503);
     expect(await page.text()).toContain("인터넷에 연결되어 있지 않아요");
+  });
+});
+
+describe("files loaded before the worker took control (LIB-PWA-09)", () => {
+  it("keeps this build's files the page reports, and nothing else", async () => {
+    const worker = loadWorker({});
+    await worker.lifecycle("install");
+    await worker.lifecycle("activate");
+    const reply = await worker.message({
+      type: "SG_CACHE_URLS",
+      urls: [
+        "/_next/static/media/font.woff2",
+        "/_next/static/chunks/lazy-import.js",
+        "/_next/static/chunks/app.js", // already precached
+        "/_next/static/chunks/not-in-this-build.js",
+        "https://evil.example/_next/static/media/font.woff2",
+        "/api/secret",
+        "::not a url::",
+      ],
+    });
+    expect(reply).toEqual({ stored: 2 });
+    worker.setOnline(false);
+    expect(await textOf(worker.request("/_next/static/media/font.woff2"))).toBe(
+      "body of /_next/static/media/font.woff2",
+    );
+    expect(
+      await worker.caches.match(
+        `${ORIGIN}/_next/static/chunks/not-in-this-build.js`,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("warms this build's font files only when asked", async () => {
+    const worker = loadWorker({});
+    await worker.lifecycle("install");
+    expect(await worker.message({ type: "SG_CACHE_URLS", urls: [] })).toEqual({
+      stored: 0,
+    });
+    expect(
+      await worker.message({
+        type: "SG_CACHE_URLS",
+        urls: [],
+        warmFonts: true,
+      }),
+    ).toEqual({ stored: 1 });
+    worker.setOnline(false);
+    expect(await textOf(worker.request("/_next/static/media/font.woff2"))).toBe(
+      "body of /_next/static/media/font.woff2",
+    );
+  });
+
+  it("does not fail when the network is already gone", async () => {
+    const worker = loadWorker({});
+    await worker.lifecycle("install");
+    worker.setOnline(false);
+    expect(
+      await worker.message({
+        type: "SG_CACHE_URLS",
+        urls: ["/_next/static/media/font.woff2"],
+      }),
+    ).toEqual({ stored: 0 });
   });
 });
 
