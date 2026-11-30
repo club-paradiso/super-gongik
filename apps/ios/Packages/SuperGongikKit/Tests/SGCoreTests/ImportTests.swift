@@ -9,7 +9,10 @@ import SGPersistence
 /// commit, duplicate detection on re-import, and rollback.
 @Suite("Record import through the shared importer")
 struct ImportTests {
-    static let csv = "사용일자,복무상황,사용시간,비고\n2026-07-01,연가,8시간,여름\n2026-07-02,알수없음,8시간,\n2026-07-03,오전반가,4시간,병원"
+    /// Row 3 names a half day but its duration column says 4 hours: the
+    /// importer marks it CONFLICTING (SG-IMP-02) and does not pre-select it.
+    /// Row 4 is a recognized half-day notation with no duration.
+    static let csv = "사용일자,복무상황,사용시간,비고\n2026-07-01,연가,8시간,여름\n2026-07-02,알수없음,8시간,\n2026-07-03,오전반가,4시간,병원\n2026-07-04,오후반가,,"
 
     @Test("preview, commit, re-import as duplicates, rollback")
     func lifecycle() async throws {
@@ -22,11 +25,12 @@ struct ImportTests {
 
         let first = try JSONValue(data: await runtime.callJSONAsync("importPreview", [Self.csv, "records.csv", "f".padding(toLength: 64, withPad: "0", startingAt: 0)]))
         let events = first["preview"]?["events"]?.arrayValue ?? []
-        #expect(events.count == 3)
+        #expect(events.count == 4)
+        #expect(events.map { $0["classification"]?.stringValue } == ["EXACT", "UNKNOWN", "CONFLICTING", "HALF_DAY_RECOGNIZED"])
         let fingerprint = events.first?["fingerprint"]?.stringValue ?? ""
         #expect(fingerprint.count == 64, "fingerprints come from crypto.subtle (CryptoKit-backed)")
         let accepted = first["acceptedRows"]?.arrayValue ?? []
-        #expect(accepted.count == 2, "the unknown type row is not pre-selected")
+        #expect(accepted.count == 2, "the unknown type and the half-day/duration conflict rows are not pre-selected")
 
         let commit = try JSONValue(data: await runtime.callJSONAsync("importCommit", [
             first["preview"]!.jsonText, "{}", JSONValue.array(accepted).jsonText, "[]",
