@@ -11,6 +11,18 @@
 - **확인**: main 최신 커밋 실행의 잡들이 `in_progress`로 바뀜.
 - **안 하면**: main 검증이 수 시간 지연. 이후 PR의 macOS 잡도 그 뒤로 밀림. (경로 게이트 도입 후에는 웹 전용 PR이 macOS 잡을 새로 만들지 않는다.)
 
+## OWNER-06 · 운영 배포 실패 원인 확인 (최우선)
+
+- **상황**: #116 병합 커밋 `9e9b6b4`의 Vercel Production 배포가 실패했다(GitHub 배포 상태 `failure`, 18:36:02 pending → 18:36:36 failure, 배포 ID `dpl_cmSQKYfM1C1TZ6eJrq5H5ZZaDX6P`). 운영은 이전 배포(`1556715`)를 계속 제공한다(기록 영향 없음). 이 작업 환경은 로그를 볼 수 없다: Vercel 커넥터는 이 팀 프로젝트를 찾지 못하고(404), 환경의 `VERCEL_TOKEN`은 무효(`invalidToken: true`)다.
+- **재현 시도**: 같은 커밋에서 `next build`(VERCEL=1 등)와 Vercel 빌더 자체(`vercel build --prod`, 배포 없음)를 로컬로 돌렸고 둘 다 성공했다. `/sw.js` 프리렌더·헤더 라우트도 정상 산출. 즉 코드만으로는 재현되지 않는다. 운영 환경변수 또는 Vercel 쪽 조건(플랜 한도 등)일 수 있다.
+- **방법**: Vercel 대시보드 → club-paradiso/super-gongik → Deployments → 실패한 배포 → Build Logs. 또는 `npx vercel inspect dpl_cmSQKYfM1C1TZ6eJrq5H5ZZaDX6P --logs --scope club-paradiso`. 마지막 오류 20줄을 전달하면 바로 수정한다.
+- **확인**: 수정 후 운영 `/sw.js` 첫 줄이 `const VERSION = "…"`(새 워커)로 바뀌고 `icon-maskable-512.png`가 200.
+- **안 하면**: PWA 개선(오프라인·업데이트·설치 안내)과 이후 병합분이 사용자에게 가지 않는다. 공개 릴리스 차단(RG-14).
+
+## OWNER-07 · 환경의 `VERCEL_TOKEN` 교체 (낮음)
+
+Default 환경에 저장된 `VERCEL_TOKEN`은 무효다. 운영 배포 상태를 에이전트가 직접 보게 하려면 club-paradiso 팀 읽기 권한이 있는 토큰을 새 환경 `super-gongik`의 보안 설정에 넣는다(채팅에 붙여 넣지 말 것).
+
 ## OWNER-02 · 실제 iPhone·Android 기기 확인 (높음, 베타 전 필수)
 
 - **이유**: Playwright WebKit은 iOS Safari가 아니다. 홈 화면 앱 실행, 비행기 모드 콜드 스타트, 키보드·세이프 에어리어, 저장소 분리는 실기기에서만 확인된다.
