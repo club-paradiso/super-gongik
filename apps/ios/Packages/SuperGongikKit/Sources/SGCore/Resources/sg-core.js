@@ -7177,6 +7177,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		documentRevision: number().int().nonnegative(),
 		savedAt: string().datetime({ offset: true }).nullable(),
 		deviceId: string().min(1),
+		/**
+		* The host installation this document was last written by (02-B,
+		* SG-SYNC-01), when the host can supply an id that is never copied to
+		* another device. A document opened by a different installation forks
+		* its writer lineage. Optional and additive.
+		*/
+		installationId: string().min(1).optional(),
 		profile: storedServiceProfileSchema.nullable(),
 		events: array(serviceEventSchema),
 		leaveAdjustments: array(leaveAdjustmentSchema),
@@ -7316,6 +7323,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		documentRevision: number().int().nonnegative(),
 		savedAt: string().datetime({ offset: true }).nullable(),
 		deviceId: string().min(1),
+		installationId: string().min(1).optional(),
 		profile: storedServiceProfileSchema.nullable()
 	});
 	function firstIssue(error) {
@@ -7693,6 +7701,37 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			updatedAt: context.now,
 			deviceId: context.deviceId
 		}, ancestryAfter([a, b], context.deviceId));
+	}
+	/**
+	* Start a new writer lineage (OPERATION LIBERATION 02-B, SG-SYNC-02).
+	*
+	* `descendsFrom` treats a higher revision from the same device as proof of
+	* ancestry, which holds only while one writer owns that device id with a
+	* linear history. A REPLACE restore over existing data rewinds that history,
+	* so afterwards: the document writes as `deviceId` (fresh), and every
+	* mutable record is re-stamped as a version by that writer, descending from
+	* the restored version. A newer remote version of the same record is then
+	* neither ancestor nor descendant: an explicit conflict, never a silent
+	* revert in either direction. Payloads are unchanged. Immutable records
+	* (compensation snapshots, leave snapshots, imports) keep their stamps.
+	*/
+	function forkLineage(data, context) {
+		return {
+			...data,
+			deviceId: context.deviceId,
+			events: data.events.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			leaveAdjustments: data.leaveAdjustments.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			attendanceMonths: data.attendanceMonths.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			}))
+		};
 	}
 	/** Short content digest of a profile version (write metadata excluded). */
 	function profileDigest(profile) {
@@ -8509,6 +8548,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		* version (`…:v2`). Written once, never overwritten, removed only by a wipe.
 		*/
 		preMigrationPrefix: "super-gongik:data:v2:pre-migration:v",
+		/**
+		* The restore point before the latest one (02-B, SG-DATA-05). Retention is
+		* explicit: the newest two restore points; a full wipe removes both.
+		*/
+		preRestoreOlder: "super-gongik:data:v2:pre-restore:older",
 		quarantinePrefix: "super-gongik:quarantine:"
 	};
 	var StorageWriteError = class extends Error {
@@ -8723,7 +8767,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			async preserveBeforeRestore() {
 				const existing = await storage.getItem(STORAGE_KEYS.current);
 				if (existing === null || !isReadable(existing)) return false;
+				const point = await storage.getItem(STORAGE_KEYS.preRestore);
+				if (point !== null && point !== existing && isReadable(point)) await storage.setItem(STORAGE_KEYS.preRestoreOlder, point).catch(() => void 0);
 				await storage.setItem(STORAGE_KEYS.preRestore, existing);
+				if (await storage.getItem(STORAGE_KEYS.preRestore) !== existing) throw new StorageWriteError("복원 전 안전 사본을 다시 읽어 확인하지 못했어요.", null);
 				return true;
 			},
 			readRaw(key) {
@@ -8733,6 +8780,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const known = [
 					STORAGE_KEYS.previous,
 					STORAGE_KEYS.preRestore,
+					STORAGE_KEYS.preRestoreOlder,
 					LEGACY_KEYS.profile,
 					LEGACY_KEYS.deviceId
 				];
@@ -9196,9 +9244,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	/** Replace everything with a backup, keeping this device's identity. */
 	function replaceUserData(current, incoming) {
+		const rest = { ...incoming };
+		delete rest.installationId;
 		return {
-			...incoming,
+			...rest,
 			deviceId: current.deviceId,
+			...current.installationId === void 0 ? {} : { installationId: current.installationId },
 			documentRevision: current.documentRevision,
 			savedAt: current.savedAt
 		};
@@ -9333,7 +9384,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 
 //#endregion
 //#region ../domain/src/store/controller.ts
-/**
+	function hasRecords(data) {
+		return data.profile !== null || data.events.length > 0 || data.leaveAdjustments.length > 0 || data.leaveSnapshots.length > 0 || data.imports.length > 0 || data.attendanceMonths.length > 0 || data.compensationSnapshots.length > 0;
+	}
+	/**
 	* True when the live key holds the only copy of unreadable bytes, so writing
 	* would destroy them. A PARTIAL load is written back only by the user's next
 	* change; until then the original also stays at the live key.
@@ -9367,6 +9421,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		async function persist(data) {
 			const next = {
 				...data,
+				...options.installationId ? { installationId: options.installationId } : {},
 				documentRevision: data.documentRevision + 1,
 				savedAt: now().toISOString()
 			};
@@ -9407,7 +9462,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					});
 					return;
 				}
-				if (outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
+				const cloned = options.installationId !== void 0 && data.installationId !== void 0 && data.installationId !== options.installationId && hasRecords(data);
+				if (cloned) data = {
+					...data,
+					deviceId: options.createId()
+				};
+				if (cloned || outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
 					data = await persist(data);
 				} catch (error) {
 					lastError = error instanceof Error ? error.message : String(error);
@@ -9577,7 +9637,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					deviceId: base.deviceId
 				});
 				if (!execution.ok) return execution;
-				if (request.mode === "REPLACE") try {
+				const restored = request.mode === "REPLACE" && hasRecords(base) ? forkLineage(execution.data, {
+					now: now().toISOString(),
+					deviceId: options.createId()
+				}) : execution.data;
+				try {
 					await options.repository.preserveBeforeRestore();
 				} catch {
 					return {
@@ -9587,7 +9651,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					};
 				}
 				try {
-					const saved = await persist(execution.data);
+					const saved = await persist(restored);
 					publish({
 						...snapshot,
 						data: saved,
@@ -9618,6 +9682,45 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 			});
 		}
+		/**
+		* The document kept before the latest restore, if it is readable. The
+		* restore point is never partially restored: unreadable means none.
+		*/
+		async function lastRestorePoint() {
+			let raw;
+			try {
+				raw = await options.repository.readRaw(STORAGE_KEYS.preRestore);
+			} catch {
+				return null;
+			}
+			if (raw === null) return null;
+			const decoded = decodeUserDataText(raw);
+			if (decoded.kind !== "OK") return null;
+			return {
+				data: decoded.data,
+				savedAt: decoded.data.savedAt,
+				summary: summarizeUserData(decoded.data, decoded.data.savedAt ?? "")
+			};
+		}
+		/**
+		* Put back the document from before the latest restore, as a confirmed
+		* REPLACE. The current state becomes the new restore point first, so this
+		* can itself be undone. `expectedDocumentRevision` is the revision the user
+		* saw when choosing to undo.
+		*/
+		async function undoLastRestore(expectedDocumentRevision) {
+			const point = await lastRestorePoint();
+			if (!point) return {
+				ok: false,
+				code: "NO_RESTORE_POINT",
+				message: "되돌릴 복원 전 상태가 이 기기에 없어요. 아무것도 바꾸지 않았어요."
+			};
+			return restore(point.data, {
+				mode: "REPLACE",
+				expectedDocumentRevision,
+				confirmDestructive: true
+			});
+		}
 		/** Delete all records, then every auxiliary copy kept for recovery. */
 		async function wipeAll() {
 			const result = await run(deleteAllData);
@@ -9646,6 +9749,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			refresh,
 			run,
 			restore,
+			lastRestorePoint,
+			undoLastRestore,
 			preserveBeforeRestore: () => options.repository.preserveBeforeRestore(),
 			readRaw: (key) => options.repository.readRaw(key),
 			dismissNotice() {
@@ -10951,6 +11056,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			case "STORAGE_WRITE_FAILED": return "기기에 저장하지 못했어요.";
 			case "PRESERVE_FAILED": return "안전 사본을 만들지 못해 멈췄어요.";
 			case "STALE_PREVIEW": return "다시 확인이 필요해요.";
+			case "NO_RESTORE_POINT": return "되돌릴 상태가 없어요.";
 			default: return "복원하지 않았어요.";
 		}
 	}
@@ -21765,6 +21871,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* top of the native file storage. Every method takes and returns JSON text
 	* so the Swift side decodes with `Codable` and never touches `JSValue`s.
 	*/
+	/** The host's installation id, if it supplies one (SG-SYNC-01). */
+	function hostInstallationId() {
+		try {
+			const id = host().installationId?.();
+			return typeof id === "string" && id.length > 0 ? id : void 0;
+		} catch {
+			return;
+		}
+	}
 	function createNativeRuntime() {
 		let store = null;
 		let cloud = null;
@@ -21809,7 +21924,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						now: () => (/* @__PURE__ */ new Date()).toISOString(),
 						createId
 					}),
-					createId
+					createId,
+					installationId: hostInstallationId()
 				});
 				await store.load();
 				return json(store.getSnapshot());

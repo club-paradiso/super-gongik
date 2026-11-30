@@ -208,7 +208,9 @@ export type RestoreFailureCode =
   | "CONFIRMATION_REQUIRED"
   | "READ_ONLY"
   | "PRESERVE_FAILED"
-  | "STORAGE_WRITE_FAILED";
+  | "STORAGE_WRITE_FAILED"
+  /** Undo was asked for, but no readable restore point exists. */
+  | "NO_RESTORE_POINT";
 
 export type RestoreExecution =
   | { ok: true; plan: RestorePlan; data: UserData }

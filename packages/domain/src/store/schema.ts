@@ -25,6 +25,13 @@ export const userDataSchema = z
     documentRevision: z.number().int().nonnegative(),
     savedAt: z.string().datetime({ offset: true }).nullable(),
     deviceId: z.string().min(1),
+    /**
+     * The host installation this document was last written by (02-B,
+     * SG-SYNC-01), when the host can supply an id that is never copied to
+     * another device. A document opened by a different installation forks
+     * its writer lineage. Optional and additive.
+     */
+    installationId: z.string().min(1).optional(),
     profile: storedServiceProfileSchema.nullable(),
     events: z.array(serviceEventSchema),
     leaveAdjustments: z.array(leaveAdjustmentSchema),
@@ -213,6 +220,9 @@ const documentHeaderSchema = z.object({
   documentRevision: z.number().int().nonnegative(),
   savedAt: z.string().datetime({ offset: true }).nullable(),
   deviceId: z.string().min(1),
+  // Writer-lineage binding (#112): salvage must keep it, or a recovered
+  // document would no longer know which installation wrote it.
+  installationId: z.string().min(1).optional(),
   profile: storedServiceProfileSchema.nullable(),
 });
 

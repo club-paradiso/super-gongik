@@ -153,6 +153,16 @@ describe("salvageUserData", () => {
     expect(result.migratedFrom).toBe(2);
     expect(result.dropped).toHaveLength(1);
   });
+
+  it("keeps the installation binding of a salvaged document (#112 lineage)", () => {
+    const { raw } = withBadEvent(0);
+    const bound = { ...JSON.parse(raw), installationId: "phone-a-install" };
+    const result = salvageUserData(bound);
+    expect(result.kind).toBe("SALVAGED");
+    if (result.kind !== "SALVAGED") return;
+    expect(result.data.installationId).toBe("phone-a-install");
+    expect(result.dropped).toHaveLength(1);
+  });
 });
 
 describe("repository load with one malformed record", () => {

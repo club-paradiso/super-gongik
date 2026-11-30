@@ -54,6 +54,8 @@ export function installation(
     dataLock?: WriteLock;
     syncLock?: WriteLock;
     time?: Clock;
+    /** What the host says this installation is (02-B, SG-SYNC-01). */
+    installationId?: string;
   } = {},
 ) {
   const storage = options.storage ?? createMemoryStorage();
@@ -75,6 +77,7 @@ export function installation(
     now: time.now,
     createId,
     writeLock: options.dataLock,
+    installationId: options.installationId,
   });
   const diagnostics: SyncDiagnostic[] = [];
   let engine: SyncEngine | null = null;
