@@ -18228,12 +18228,73 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../../apps/web/src/lib/projections.ts
+/**
+	* Thin application glue: combine domain records with rule-supplied inputs.
+	* No policy lives here; every number comes from `@super-gongik/domain` or
+	* `@super-gongik/rules`.
+	*/
+	function buildLedgerForProfile(data, profile, today) {
+		return buildLeaveLedger({
+			credits: deriveAnnualLeaveCredits({
+				callUpDate: profile.callUpDate,
+				referenceDate: today
+			}),
+			events: data.events,
+			adjustments: data.leaveAdjustments,
+			snapshots: data.leaveSnapshots,
+			workdayMinutes: profile.workdayMinutes,
+			today
+		});
+	}
+	/**
+	* The compensation engine's record inputs for `month`, assembled from the
+	* stored document. Every screen (home, money, native) goes through here so
+	* the same records always yield the same evaluation: the month's own
+	* confirmation plus every confirmed month, because a prior month's
+	* confirmation (e.g. its holidays) can decide which dates an earlier
+	* ordinary sick-leave streak charged (SG-CALC-03).
+	*/
+	function compensationInputs(data, month) {
+		return {
+			events: data.events,
+			attendance: findAttendanceMonth(data.attendanceMonths, month),
+			attendanceMonths: data.attendanceMonths
+		};
+	}
+	/** Compensation for the calendar month containing `asOfDate`. */
+	function evaluateCompensation(data, profile, asOfDate) {
+		return evaluateMonthlyCompensation(profile, asOfDate, compensationInputs(data, yearMonthOf(asOfDate)));
+	}
+	function buildAppProjection(data, profile, today) {
+		const liveEvents = data.events.filter(isLive).sort((a, b) => a.startDate.localeCompare(b.startDate));
+		const todayEvents = liveEvents.filter((event) => compareDateOnly(event.startDate, today) <= 0 && compareDateOnly(today, event.endDate) <= 0);
+		const ledger = buildLedgerForProfile(data, profile, today);
+		return {
+			progress: calculateServiceProgress(profile, today),
+			ledger,
+			compensation: evaluateCompensation(data, profile, today),
+			workdays: deriveServiceWorkdays({
+				profile,
+				events: data.events,
+				attendanceMonths: data.attendanceMonths,
+				annualLeave: ledger.balance,
+				today
+			}),
+			liveEvents,
+			nextEvent: liveEvents.find((event) => compareDateOnly(event.startDate, today) > 0) ?? null,
+			todayEvents
+		};
+	}
+
+//#endregion
 //#region ../../apps/web/src/lib/money-model.ts
 /**
 	* The money screen's month evaluation, kept free of React so the native
 	* client shows the same figures. The selected month is evaluated on today
 	* for the current month, else on the 15th (any in-month date selects the
-	* same month-wide bundle).
+	* same month-wide bundle). Inputs come from the same assembly as the home
+	* projection, so the current month matches home exactly.
 	*/
 	function moneyAsOfDate(month, today) {
 		return month === yearMonthOf(today) ? today : `${month}-15`;
@@ -18242,11 +18303,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const asOfDate = moneyAsOfDate(month, today);
 		return {
 			asOfDate,
-			compensation: evaluateMonthlyCompensation(profile, asOfDate, {
-				events: data.events,
-				attendance: findAttendanceMonth(data.attendanceMonths, month),
-				attendanceMonths: data.attendanceMonths
-			}),
+			compensation: evaluateCompensation(data, profile, asOfDate),
 			schedule: derivePayBandSchedule(profile, asOfDate)
 		};
 	}
@@ -19467,50 +19524,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			headers,
 			rows: tableRows,
 			sourceLabel: `PDF ${Math.max(...items.map((item) => item.page), 1)}페이지`
-		};
-	}
-
-//#endregion
-//#region ../../apps/web/src/lib/projections.ts
-/**
-	* Thin application glue: combine domain records with rule-supplied inputs.
-	* No policy lives here; every number comes from `@super-gongik/domain` or
-	* `@super-gongik/rules`.
-	*/
-	function buildLedgerForProfile(data, profile, today) {
-		return buildLeaveLedger({
-			credits: deriveAnnualLeaveCredits({
-				callUpDate: profile.callUpDate,
-				referenceDate: today
-			}),
-			events: data.events,
-			adjustments: data.leaveAdjustments,
-			snapshots: data.leaveSnapshots,
-			workdayMinutes: profile.workdayMinutes,
-			today
-		});
-	}
-	function buildAppProjection(data, profile, today) {
-		const liveEvents = data.events.filter(isLive).sort((a, b) => a.startDate.localeCompare(b.startDate));
-		const todayEvents = liveEvents.filter((event) => compareDateOnly(event.startDate, today) <= 0 && compareDateOnly(today, event.endDate) <= 0);
-		const ledger = buildLedgerForProfile(data, profile, today);
-		return {
-			progress: calculateServiceProgress(profile, today),
-			ledger,
-			compensation: evaluateMonthlyCompensation(profile, today, {
-				events: data.events,
-				attendance: findAttendanceMonth(data.attendanceMonths, yearMonthOf(today))
-			}),
-			workdays: deriveServiceWorkdays({
-				profile,
-				events: data.events,
-				attendanceMonths: data.attendanceMonths,
-				annualLeave: ledger.balance,
-				today
-			}),
-			liveEvents,
-			nextEvent: liveEvents.find((event) => compareDateOnly(event.startDate, today) > 0) ?? null,
-			todayEvents
 		};
 	}
 

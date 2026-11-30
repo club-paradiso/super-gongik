@@ -11,7 +11,9 @@
 import {
   createBackup,
   createEmptyUserData,
+  saveAttendanceMonth,
   serializeBackup,
+  type AttendanceMonthInput,
   type ServiceEventDraft,
   type UserData,
 } from "@super-gongik/domain";
@@ -400,6 +402,63 @@ const minuteAccumulation = withEvents(workday, [
   allDay("SICK_LEAVE", "2026-06-16"),
 ]);
 
+/**
+ * SG-CALC-03: an ordinary sick-leave streak across October and November with
+ * October's holidays confirmed in October's attendance month. Home (the
+ * projection) and money (`evaluateMoneyMonth`) must read one calculation for
+ * November; `compensation-parity.test.ts` checks the stored fixtures agree.
+ */
+export const CALC_03_TODAY = "2026-11-30";
+export const calc03Document: UserData = (() => {
+  let data = withEvents(
+    userDataWithProfile({
+      callUpDate: "2026-01-05",
+      expectedDischargeDate: "2027-10-04",
+      priorServiceCredit: "NONE",
+      workPattern: "WEEKDAY_DAYTIME",
+      workWeekdays: [1, 2, 3, 4, 5],
+      defaultCommuteCost: 3000,
+    }),
+    [
+      {
+        ...allDay("SICK_LEAVE", "2026-10-01", "2026-10-30", 20),
+        sickLeaveCategory: "ORDINARY",
+      },
+      {
+        ...allDay("SICK_LEAVE", "2026-11-02", "2026-11-16", 11),
+        sickLeaveCategory: "ORDINARY",
+      },
+    ],
+  );
+  let counter = 0;
+  const context = {
+    now: "2026-11-30T03:00:00.000Z",
+    deviceId: "device-fixture",
+    createId: () => `calc03-attendance-${++counter}`,
+  };
+  const months: AttendanceMonthInput[] = [
+    {
+      month: "2026-10",
+      nonWorkingDates: ["2026-10-05", "2026-10-09"],
+      dayOverrides: [],
+      hadNonPayableAbsence: false,
+    },
+    {
+      month: "2026-11",
+      nonWorkingDates: [],
+      dayOverrides: [],
+      hadNonPayableAbsence: false,
+      roundingPolicy: "NATIONAL_TREASURY_ARTICLE_47",
+    },
+  ] as AttendanceMonthInput[];
+  for (const month of months) {
+    const result = saveAttendanceMonth(data, month, context);
+    if (!result.ok) throw new Error(result.errors[0]?.message);
+    data = result.data;
+  }
+  return data;
+})();
+
 function ledgerCall(id: string, data: UserData, today: string): FixtureCase {
   return call(id, "buildLedgerForProfile", data, data.profile, today);
 }
@@ -780,6 +839,14 @@ const eventForm: FixtureSuite = {
       fullDocument().profile,
       "2026-07",
       "2026-10-03",
+    ),
+    call(
+      "money month sick streak across confirmed months (SG-CALC-03)",
+      "evaluateMoneyMonth",
+      calc03Document,
+      calc03Document.profile,
+      CALC_03_TODAY.slice(0, 7),
+      CALC_03_TODAY,
     ),
     call(
       "expected discharge from call-up",
@@ -1208,6 +1275,13 @@ const projection: FixtureSuite = {
       kind: "projection",
       data: withWeekdays(full, ["ELAPSED_WORKDAYS", "REMAINING_WORKDAYS"]),
       today: "2026-10-03",
+    },
+    // Home side of SG-CALC-03; the money side is in the event-form suite.
+    {
+      id: `sick streak across confirmed months (SG-CALC-03) @ ${CALC_03_TODAY}`,
+      kind: "projection",
+      data: calc03Document,
+      today: CALC_03_TODAY,
     },
   ],
 };
