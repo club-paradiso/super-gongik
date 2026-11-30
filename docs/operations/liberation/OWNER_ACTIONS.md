@@ -15,9 +15,11 @@
 
 - **상황**: #116 병합 커밋 `9e9b6b4`의 Vercel Production 배포가 실패했다(GitHub 배포 상태 `failure`, 18:36:02 pending → 18:36:36 failure, 배포 ID `dpl_cmSQKYfM1C1TZ6eJrq5H5ZZaDX6P`). 운영은 이전 배포(`1556715`)를 계속 제공한다(기록 영향 없음). 이 작업 환경은 로그를 볼 수 없다: Vercel 커넥터는 이 팀 프로젝트를 찾지 못하고(404), 환경의 `VERCEL_TOKEN`은 무효(`invalidToken: true`)다.
 - **재현 시도**: 같은 커밋에서 `next build`(VERCEL=1 등)와 Vercel 빌더 자체(`vercel build --prod`, 배포 없음)를 로컬로 돌렸고 둘 다 성공했다. `/sw.js` 프리렌더·헤더 라우트도 정상 산출. 즉 코드만으로는 재현되지 않는다. 운영 환경변수 또는 Vercel 쪽 조건(플랜 한도 등)일 수 있다.
-- **방법**: Vercel 대시보드 → club-paradiso/super-gongik → Deployments → 실패한 배포 → Build Logs. 또는 `npx vercel inspect dpl_cmSQKYfM1C1TZ6eJrq5H5ZZaDX6P --logs --scope club-paradiso`. 마지막 오류 20줄을 전달하면 바로 수정한다.
+- **방법**: Vercel 대시보드 → club-paradiso/super-gongik → Deployments → 실패한 배포 → Build Logs. 또는 `npx vercel inspect dpl_3v4bYzA5ButDrqNvvydMZvvV5h1e --logs --scope club-paradiso`(최신 실패). 마지막 오류 20줄을 전달하면 바로 수정한다.
 - **확인**: 수정 후 운영 `/sw.js` 첫 줄이 `const VERSION = "…"`(새 워커)로 바뀌고 `icon-maskable-512.png`가 200.
-- **안 하면**: PWA 개선(오프라인·업데이트·설치 안내)과 이후 병합분이 사용자에게 가지 않는다. 공개 릴리스 차단(RG-14).
+- **2차 실패 (2026-11-30 21:5x UTC)**: #117·#118 병합 커밋 `ca67284`(next 16.4.6)도 실패했다(배포 ID `dpl_3v4bYzA5ButDrqNvvydMZvvV5h1e`). 따라서 "Vercel이 취약한 next 16.3.3을 거부했다"는 가설은 **기각**. 같은 커밋에서 `vercel build --prod`를 `apps/web`·저장소 루트 두 위치에서 돌렸고 둘 다 성공(E-17). 코드로는 재현되지 않는다. 남은 후보(미검증): 프로젝트 설정(Node 버전·루트 디렉터리·빌드 명령)과 로컬 가정의 차이, 운영 환경변수, 플랜 한도(이 저장소만 오늘 Production 배포 23건, 팀 전체 수는 확인 불가).
+- **보안 영향**: 운영은 여전히 `1556715`(next 16.3.3)다. #117이 고친 치명 권고 3건(next/og, Image Optimization, `use cache`)이 운영에 남아 있다. 앱이 이 기능을 쓰는지에 따른 실제 도달 가능성은 검증하지 않았다. 배포 복구가 보안상으로도 최우선인 이유.
+- **안 하면**: PWA 개선(오프라인·업데이트·설치 안내), 보안 업그레이드·CSP, 급여 CSV가 사용자에게 가지 않는다. 공개 릴리스 차단(RG-14).
 
 ## OWNER-07 · 환경의 `VERCEL_TOKEN` 교체 (낮음)
 

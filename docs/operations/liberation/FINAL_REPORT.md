@@ -21,7 +21,7 @@
   - 클로즈드 베타: **OWNER DEVICE VERIFICATION REQUIRED**
   - 공개 릴리스: **INTERNAL TEST ONLY**
 - **남은 차단 요소**
-  1. #116 운영 배포 실패: 원인 로그는 소유자만 볼 수 있다(OWNER-06).
+  1. 운영 배포 연속 실패(`9e9b6b4`, `ca67284`): next 업그레이드 후에도 실패해 "취약 버전 거부" 가설은 기각. 로컬 `vercel build`는 성공. 원인 로그는 소유자만 볼 수 있다(OWNER-06, E-17). 운영은 `1556715`(next 16.3.3)에 머문다.
   2. 실기기 확인 미실행(OWNER-02).
   3. 개인정보 안내 초안(OWNER-03).
 
@@ -96,7 +96,7 @@
 
 ## I. 인프라
 
-- **GitHub**: #116 병합(`9e9b6b4`). PR 2(#117)는 `PR_REGISTER.md` 참조.
+- **GitHub**: #116 병합(`9e9b6b4`). #117·#118(월별 급여 CSV) 병합(`ca67284`). 상세는 `PR_REGISTER.md`.
 - **Vercel**
   - `9e9b6b4` Production 배포 **실패**(GitHub 배포 상태). 운영은 `1556715`를 유지한다.
   - 같은 커밋으로 `next build`와 `vercel build --prod`를 로컬에서 돌리면 둘 다 성공해 재현되지 않는다.

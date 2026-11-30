@@ -146,3 +146,15 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 | fast-xml-parser (low)                | @ssabrojs/hwpxjs                    | 악성 HWPX의 CPU 지연. 사용자 자신의 탭에서만 발생, 데이터 영향 없음                    |
 
 업그레이드 후 확인: lint·format·typecheck·test(952 통과)·build 0, `sg-core.js` 재생성(zod 변경 반영), 계약 픽스처 불변(33), 게이트 전부 통과 — WebKit·Chromium 오프라인/업데이트, CSP 위반 0, 접근성 14/14, 레이아웃 5폭, HORIZON(WebKit 로컬).
+
+## E-17 PR #117 독립 재검증, #118 급여 CSV, 운영 배포 2차 실패 (2026-11-30, 세션 `session_01NhCrP8v27vrrEeydF8MKZr`)
+
+**#117 head `e063cfa` 로컬 재검증**: `pnpm install --frozen-lockfile`, lint·format·typecheck 0, test 0 (domain 343, importer 119, rules 185, native-core 55, web 250 통과 + 8 skip), build 0, `build:ios` 드리프트 0.
+
+**#118 head `3a4951e`**: 로컬 lint·format·typecheck·test·build 0 (web 256 통과 + 8 skip, 신규 `apps/web/tests/compensation-csv.test.ts` 6개), `build:ios` 드리프트 0. Chromium 로컬: 접근성 게이트 14/14 위반 0, CSP 게이트 위반 0, 실제 클릭 → `super-gongik-pay-YYYYMMDD.csv` 다운로드·내용 확인(최소 프로필에서는 금액 전부 빈칸 + 사유). CI 10/10 success(iOS 5개 포함).
+
+**병합**: #118을 `sha=3a4951e`로 merge → main `ca67284`. #118이 #117의 `e063cfa`를 포함하므로 GitHub가 #117도 merged 처리.
+
+**운영 배포**: `ca67284` Production 상태 `failure`(`dpl_3v4bYzA5ButDrqNvvydMZvvV5h1e`). 같은 커밋에서 `vercel build --prod`(vercel@latest, framework nextjs, Node 22) 를 `apps/web` 링크와 저장소 루트 링크(rootDirectory `apps/web`) 두 가지로 실행 → 둘 다 "Build completed successfully", `/sw.js` 정적 산출. Vercel 커넥터: 팀 조회 가능, 프로젝트 `prj_7Q2dtgdlCcZxFZG2KHfMUGnDv2lE`·배포는 404, 배포 목록 403.
+
+**운영 스모크 (읽기 전용)**: `/`·`/sw.js`·`/privacy`·`/manifest.webmanifest` 200. `/sw.js` 첫 줄 `const CACHE_NAME = "super-gongik-shell-v6";`(구 워커), CSP 헤더 없음, HSTS 있음 → 운영은 `1556715` 그대로.
