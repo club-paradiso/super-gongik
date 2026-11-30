@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "feat/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +20,49 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The five macOS jobs take hours on a shared pool of a few runners, and a
+  # web-only change cannot alter what they test. They run when something the
+  # native app actually consumes changed:
+  #   * apps/ios/**, which includes the committed sg-core.js bundle. Any
+  #     shared TypeScript change (packages/*, apps/web/src/lib/*) that reaches
+  #     the native app changes that bundle, and "Native core bundle matches
+  #     its source" below fails if it was not regenerated and committed;
+  #   * contracts/** (Swift tests read the shared fixtures);
+  #   * packages/native-core/**, docs/design/figma-reference/**, workflows.
+  # No usable base (new branch, force push) or a manual run: everything runs.
+  changes:
+    name: Detect native-relevant changes
+    runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.diff.outputs.native }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] \
+            || [ "$base" = 0000000000000000000000000000000000000000 ] \
+            || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "Native jobs: RUN (no usable base commit for a diff)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          native_paths="$(printf '%s\n' "$changed" | grep -E '^(apps/ios/|contracts/|packages/native-core/|docs/design/figma-reference/|\.github/workflows/)' || true)"
+          if [ -n "$native_paths" ]; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            { echo "Native jobs: RUN. Native-relevant changes:"; echo '```'; printf '%s\n' "$native_paths" | head -50; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+            echo "Native jobs: SKIPPED. No file the native app consumes changed (sg-core.js, apps/ios, contracts, native-core, Figma reference, workflows); the bundle drift check in Verify workspace still ran." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   verify:
     name: Verify workspace
     runs-on: ubuntu-latest
@@ -129,10 +173,10 @@ jobs:
           cache: pnpm
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
-      - name: Install isolated Playwright WebKit
+      - name: Install isolated Playwright WebKit and Chromium
         run: |
           npm install --prefix .ci-playwright --no-save playwright@1.55.0
-          .ci-playwright/node_modules/.bin/playwright install --with-deps webkit
+          .ci-playwright/node_modules/.bin/playwright install --with-deps webkit chromium
       - name: Build production web app
         run: pnpm build
       - name: Start production web app
@@ -146,6 +190,21 @@ jobs:
           RELEASE_GATE_BASE_URL: http://127.0.0.1:3000
           RELEASE_GATE_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/webkit-mobile
         run: node scripts/release-gate-webkit.cjs
+      - name: Offline cold start and app update gate (WebKit and Chromium)
+        timeout-minutes: 15
+        # A real outage: the proxy drops every connection, so the service
+        # worker cannot quietly fetch from the server (Playwright's offline
+        # flag does not reach service-worker requests in Chromium).
+        env:
+          NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
+          RELEASE_GATE_PROXY_URL: http://127.0.0.1:3001
+          RELEASE_GATE_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/webkit-mobile/offline
+        run: |
+          SG_PROXY_TARGET=http://127.0.0.1:3000 SG_PROXY_PORT=3001 SG_PROXY_CONTROL_PORT=4001 \
+            node scripts/sw-version-proxy.cjs > "$RUNNER_TEMP/sw-proxy.log" 2>&1 &
+          timeout 30 bash -c 'until curl -fsS http://127.0.0.1:3001/ >/dev/null; do sleep 1; done'
+          node scripts/release-gate-offline.cjs
+          { echo "### Offline and update gate"; echo '```'; cat "$RELEASE_GATE_ARTIFACT_DIR/offline-gate.json" | python3 -c 'import json,sys; [print(r["verdict"], r["engine"], r["scenario"]) for r in json.load(sys.stdin)]'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: HORIZON responsive and live preference gate
         env:
           NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
@@ -165,6 +224,8 @@ jobs:
 
   ios:
     name: iOS · conformance, persistence and app build
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -224,6 +285,8 @@ jobs:
 
   ios-visual-qa:
     name: iOS · app tests and simulator screenshot QA
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: macos-15
     # The screenshot matrix alone takes 41-48 minutes on main, so 60 left no
     # headroom and a slower runner cancelled the job mid-matrix. On PR #88 the
@@ -286,6 +349,8 @@ jobs:
 
   ios-ui-flows:
     name: iOS · UI flows and Figma comparison (${{ matrix.device }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: macos-15
     timeout-minutes: 75
     strategy:
