@@ -1,0 +1,57 @@
+.privacy-page {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+  color: var(--text-primary);
+  line-height: 1.65;
+}
+
+.privacy-page h1 {
+  margin: 8px 0 16px;
+  font-size: 1.6rem;
+}
+
+.privacy-page h2 {
+  margin: 32px 0 8px;
+  font-size: 1.15rem;
+}
+
+.privacy-page h3 {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+
+.privacy-page ul {
+  padding-left: 1.2em;
+}
+
+.privacy-page a {
+  color: var(--accent);
+}
+
+.privacy-page__back {
+  margin: 0;
+}
+
+.privacy-page__draft {
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-background);
+  padding: 12px 14px;
+  color: var(--warning);
+}
+
+.privacy-page__todo {
+  border-radius: 4px;
+  background: var(--warning-background);
+  padding: 0 4px;
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.privacy-page__meta {
+  margin-top: 40px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}

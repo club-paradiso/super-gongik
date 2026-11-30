@@ -892,3 +892,9 @@ details[open] > summary::after {
 .empty-state--compact {
   padding: 16px 8px;
 }
+
+/* Link to /privacy from app surfaces (02A-03). */
+.privacy-link {
+  color: var(--accent);
+  text-decoration: underline;
+}

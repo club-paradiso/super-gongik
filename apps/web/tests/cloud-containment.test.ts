@@ -60,9 +60,17 @@ const leave = (date: string): ServiceEventDraft => ({
   note: null,
 });
 
+let deleteOutcome: "DELETED" | "NETWORK" | "SERVER" = "DELETED";
+let deleteCalls = 0;
+
 function fakeAuth(server: MemorySyncServer, initial: CloudSession | null) {
   let session = initial;
   const auth: CloudAuth = {
+    async deleteAccount() {
+      deleteCalls += 1;
+      if (deleteOutcome === "DELETED") session = null;
+      return deleteOutcome;
+    },
     getSession: async () => session,
     onChange: () => () => undefined,
     async sendCode(email) {
@@ -321,5 +329,80 @@ describe("RESTRICTED cloud (containment)", () => {
     expect(
       server.rows("user-a").some((row) => row.collection === "events"),
     ).toBe(true);
+  });
+});
+
+// SG-PRIV-02 / SG-UX-01 (02A-03): account deletion from the web, allowed even
+// while RESTRICTED. Local records always stay; the deleted account's sync
+// checkpoint is forgotten; no false success.
+describe("account deletion", () => {
+  it.each(["RESTRICTED", "ENABLED"] as const)(
+    "deletes the account, forgets its checkpoint and keeps local records (%s)",
+    async (activation) => {
+      deleteOutcome = "DELETED";
+      deleteCalls = 0;
+      const { server, storage } = await previouslySynced();
+      const env = setup({ activation, server, storage, session: A });
+      await env.store.load();
+      await env.controller.start();
+      const session = env.controller.getState().accountSession!;
+      expect(await env.controller.deleteAccount(session)).toEqual({
+        kind: "DELETED",
+      });
+      expect(deleteCalls).toBe(1);
+      expect(env.controller.getState()).toMatchObject({
+        phase: "GUEST",
+        accountSession: null,
+        sync: null,
+        notice: "ACCOUNT_DELETED",
+      });
+      expect(await storage.getItem(syncStateKey("user-a"))).toBeNull();
+      const snapshot = env.store.getSnapshot();
+      expect(snapshot.phase === "READY" && snapshot.data.events).toHaveLength(
+        1,
+      );
+    },
+  );
+
+  it.each(["NETWORK", "SERVER"] as const)(
+    "reports a %s failure and changes nothing",
+    async (outcome) => {
+      deleteOutcome = outcome;
+      const { server, storage } = await previouslySynced();
+      const env = setup({
+        activation: "RESTRICTED",
+        server,
+        storage,
+        session: A,
+      });
+      await env.store.load();
+      await env.controller.start();
+      const checkpoint = await storage.getItem(syncStateKey("user-a"));
+      const session = env.controller.getState().accountSession!;
+      expect(await env.controller.deleteAccount(session)).toEqual({
+        kind: "FAILED",
+        reason: outcome,
+      });
+      expect(env.controller.getState().phase).toBe("SIGNED_IN");
+      expect(await storage.getItem(syncStateKey("user-a"))).toBe(checkpoint);
+      deleteOutcome = "DELETED";
+    },
+  );
+
+  it("refuses a confirmation made for another sign-in session", async () => {
+    deleteCalls = 0;
+    const { server, storage } = await previouslySynced();
+    const env = setup({
+      activation: "RESTRICTED",
+      server,
+      storage,
+      session: A,
+    });
+    await env.store.load();
+    await env.controller.start();
+    expect(await env.controller.deleteAccount("stale-session")).toEqual({
+      kind: "ACCOUNT_CHANGED",
+    });
+    expect(deleteCalls).toBe(0);
   });
 });
