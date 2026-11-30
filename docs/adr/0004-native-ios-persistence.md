@@ -55,8 +55,10 @@ Options evaluated for the native side of the port:
 
 - Native and web keep byte-identical documents: an exported backup is the
   same text either client would produce for the same data.
-- Corrupt or truncated files are handled by the shared quarantine path (the
-  native layer returns the bytes; it never "fixes" or drops them).
+- Corrupt or truncated text is handled by the shared quarantine path (the
+  native layer returns the text exactly; it never "fixes" or drops it).
+  Bytes that are not UTF-8, or a file that cannot be read, are a read
+  error: the store opens read-only and the file is left untouched.
 - No third-party persistence dependency.
 - A future attachment feature (photos of documents) would need a separate
   blob store; the document must not grow by embedding binaries.

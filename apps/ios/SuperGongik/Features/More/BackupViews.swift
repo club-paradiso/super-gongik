@@ -15,8 +15,10 @@ struct BackupDocument: FileDocument {
     init(text: String) { self.text = text }
 
     init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
-        text = String(decoding: data, as: UTF8.self)
+        guard let data = configuration.file.regularFileContents,
+              let text = String(data: data, encoding: .utf8)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        self.text = text
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
@@ -253,17 +255,24 @@ struct BackupRestoreView: View {
         // The domain caps backups at 10 MB; refuse obviously larger files
         // before reading them into memory.
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= 30 * 1024 * 1024, let data = try? Data(contentsOf: url) else {
+        // Strict UTF-8: lossy decoding would turn damaged bytes into U+FFFD
+        // and could restore that altered text over the records on this
+        // device (a backup without an integrity digest is not caught later).
+        guard size <= 30 * 1024 * 1024, let data = try? Data(contentsOf: url),
+              let decoded = String(data: data, encoding: .utf8)
+        else {
             outcome = (.danger, "파일을 읽지 못했어요.", "백업 파일이 맞는지 확인해 주세요.")
             return
         }
-        text = String(decoding: data, as: UTF8.self)
+        text = decoded
         resolutions = [:]
         destructiveConfirmed = false
         // With no local records there is nothing to merge into.
         mode = (model.document?.hasAnyRecord ?? false) ? "MERGE" : "REPLACE"
         await refresh()
     }
+
+    private static let previewFailedTitle = "백업 내용을 확인하지 못했어요."
 
     private func refresh() async {
         guard let text, let runtime = model.core else { return }
@@ -272,7 +281,16 @@ struct BackupRestoreView: View {
             "resolutions": .object(resolutions.mapValues(JSONValue.string)),
             "destructiveConfirmed": .bool(destructiveConfirmed),
         ])
-        preview = try? await runtime.previewRestore(text: text, mode: mode, options: options)
+        do {
+            preview = try await runtime.previewRestore(text: text, mode: mode, options: options)
+            if outcome?.title == Self.previewFailedTitle { outcome = nil }
+        } catch {
+            // An empty screen used to stand for "could not check the file".
+            AppLog.error("restore preview failed: \(error)")
+            preview = nil
+            outcome = (.danger, Self.previewFailedTitle, "아무것도 바뀌지 않았어요. 파일을 다시 선택해 주세요.")
+            return
+        }
         if mode == "MERGE", let profile = preview?["plan"]?["profile"]?.stringValue,
            ["DIFFERENT_PROFILE", "NO_BACKUP_PROFILE"].contains(profile) {
             mode = "REPLACE"

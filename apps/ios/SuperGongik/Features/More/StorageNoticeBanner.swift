@@ -9,6 +9,8 @@ struct StorageNoticeBanner: View {
     @Environment(AppModel.self) private var model
     @State private var exportText: BackupDocument?
     @State private var exporting = false
+    /// Why "읽지 못한 원본 저장" did not produce a file. It used to do nothing.
+    @State private var exportError: String?
 
     var body: some View {
         if let notice = model.snapshot?.notice {
@@ -17,12 +19,7 @@ struct StorageNoticeBanner: View {
                 HStack {
                     if let key = notice.quarantineKey {
                         Button("읽지 못한 원본 저장") {
-                            Task {
-                                if let raw = await model.readRaw(key: key) {
-                                    exportText = BackupDocument(text: raw)
-                                    exporting = true
-                                }
-                            }
+                            Task { await exportRaw(key) }
                         }
                         .font(SGTypography.label)
                     }
@@ -32,12 +29,34 @@ struct StorageNoticeBanner: View {
                             .font(SGTypography.label)
                     }
                 }
+                if let exportError {
+                    Text(exportError).font(SGTypography.caption).foregroundStyle(.sg(SGColor.danger))
+                }
             }
             .padding(.horizontal, SGSpacing.gutter)
             .padding(.vertical, SGSpacing.xs)
             .background(.sg(SGColor.background))
             .fileExporter(isPresented: $exporting, document: exportText, contentType: .json,
-                          defaultFilename: "super-gongik-unreadable-data.json") { _ in }
+                          defaultFilename: "super-gongik-unreadable-data.json") { result in
+                if case .failure(let error) = result, (error as NSError).code != NSUserCancelledError {
+                    exportError = "원본 파일을 저장하지 못했어요. 원본은 기기에 그대로 있어요. 다시 시도해 주세요."
+                }
+            }
+        }
+    }
+
+    private func exportRaw(_ key: String) async {
+        exportError = nil
+        do {
+            guard let raw = try await model.readRaw(key: key) else {
+                exportError = "보관한 원본을 찾지 못했어요. 앱을 다시 열어 확인해 주세요."
+                return
+            }
+            exportText = BackupDocument(text: raw)
+            exporting = true
+        } catch {
+            AppLog.error("raw export read failed: \(error)")
+            exportError = "보관한 원본을 읽지 못했어요. 원본은 지우지 않았어요. 다시 시도해 주세요."
         }
     }
 

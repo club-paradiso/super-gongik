@@ -16,6 +16,7 @@ enum AppLog {
 /// each message says what happened and what is (or is not) affected.
 enum ErrorCopy {
     static let startup = "앱을 시작하지 못했어요. 이 기기에 저장된 기록은 그대로 있어요. 앱을 다시 열어 주세요."
+    static let storageUnreadable = "이 기기에 저장된 기록을 읽지 못해 앱을 열지 않았어요. 기록은 지우거나 덮어쓰지 않았어요. 기기 잠금을 해제한 뒤 앱을 완전히 닫고 다시 열어 주세요. 계속되면 앱을 삭제하지 마세요. 앱을 삭제하면 기록도 함께 지워져요."
     static let saveFailed = "저장하지 못했어요. 바뀐 내용은 없어요. 다시 시도해 주세요."
     static let readOnly = "새 버전 앱에서 저장한 데이터라 이 버전에서는 바꿀 수 없어요. 앱을 업데이트해 주세요."
     static let payUnavailable = "급여 계산을 불러오지 못했어요. 기록은 그대로 있어요. 다시 시도해 주세요."
