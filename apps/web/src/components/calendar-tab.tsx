@@ -24,6 +24,7 @@ import {
   isLive,
   restoreServiceEvent,
   updateServiceEvent,
+  versionOf,
   yearMonthOf,
   type DateOnly,
   type LeaveLedger,
@@ -112,7 +113,14 @@ export function CalendarTab({
     const result =
       editor.mode === "edit"
         ? await store.run((current, context) =>
-            updateServiceEvent(current, editor.event.id, draft, context),
+            updateServiceEvent(
+              current,
+              editor.event.id,
+              draft,
+              context,
+              // The version the editor opened on (SG-DATA-04).
+              versionOf(editor.event),
+            ),
           )
         : await store.run((current, context) =>
             createServiceEvent(current, draft, context),
@@ -133,10 +141,12 @@ export function CalendarTab({
 
   async function remove(event: ServiceEvent) {
     const result = await store.run((current, context) =>
-      deleteServiceEvent(current, event.id, context),
+      deleteServiceEvent(current, event.id, context, versionOf(event)),
     );
     if (result.ok) {
-      setUndo(event);
+      // Keep the deleted version: undo restores exactly that one, and is
+      // refused if it changed again meanwhile (SG-DATA-04).
+      setUndo(result.value);
       setMessage("");
       setError("");
     } else {
@@ -147,7 +157,7 @@ export function CalendarTab({
 
   async function restore(event: ServiceEvent) {
     const result = await store.run((current, context) =>
-      restoreServiceEvent(current, event.id, context),
+      restoreServiceEvent(current, event.id, context, versionOf(event)),
     );
     setUndo(null);
     setMessage(result.ok ? "기록을 되돌렸어요." : "");

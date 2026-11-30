@@ -12,11 +12,14 @@ import { useMemo, useState } from "react";
 import {
   addMonthsToYearMonth,
   deleteCompensationSnapshot,
+  versionOf,
+  type RecordVersion,
   isLive,
   saveAttendanceMonth,
   saveCompensationSnapshot,
   yearMonthOf,
   type AttendanceDayOverride,
+  type CompensationSnapshot,
   type CompensationRoundingPolicy,
   type DateOnly,
   type ServiceProfile,
@@ -354,11 +357,18 @@ export function MoneyTab({
     else setSnapshotError(result.errors[0]?.message ?? "저장하지 못했어요.");
   }
 
-  async function removeSnapshot(id: string) {
+  async function removeSnapshot(snapshot: CompensationSnapshot) {
     setMessage("");
     setSnapshotError("");
+    // The version shown here: a snapshot changed elsewhere is not deleted
+    // from a stale list (STALE_RECORD, 02-B SG-DATA-04).
     const result = await store.run((current, context) =>
-      deleteCompensationSnapshot(current, id, context),
+      deleteCompensationSnapshot(
+        current,
+        snapshot.id,
+        context,
+        versionOf(snapshot),
+      ),
     );
     if (!result.ok) {
       setSnapshotError(result.errors[0]?.message ?? "삭제하지 못했어요.");
@@ -578,7 +588,7 @@ export function MoneyTab({
                       </small>
                     </div>
                     <Button
-                      onClick={() => void removeSnapshot(snapshot.id)}
+                      onClick={() => void removeSnapshot(snapshot)}
                       type="button"
                       variant="ghost"
                     >
@@ -632,6 +642,11 @@ function AttendanceEditor({
   >(new Map((existing?.dayOverrides ?? []).map((item) => [item.date, item])));
   const [hadAbsence, setHadAbsence] = useState(
     existing?.hadNonPayableAbsence ?? false,
+  );
+  // The confirmation this editor opened on (null: none yet), so a save never
+  // silently replaces one saved meanwhile in another tab (SG-DATA-04).
+  const [openedOn, setOpenedOn] = useState<RecordVersion | null>(
+    existing ? versionOf(existing) : null,
   );
   const [nonPayableDates, setNonPayableDates] = useState<Set<DateOnly>>(
     new Set(existing?.nonPayableDates ?? []),
@@ -705,8 +720,10 @@ function AttendanceEditor({
           evaluation,
         ),
         context,
+        openedOn,
       ),
     );
+    if (result.ok) setOpenedOn(versionOf(result.value));
     onMessage(
       result.ok
         ? "이 달 근무일 확인을 저장했어요."

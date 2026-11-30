@@ -1075,12 +1075,14 @@
             "compensationSnapshots": 1
           },
           "info": {
+            "source": "BACKUP_FILE",
             "formatVersion": 2,
             "exportedAt": "2026-10-01T00:00:00.000Z",
             "schemaVersion": 3,
             "migratedFrom": null,
             "migrationIssues": [],
-            "integrity": "VERIFIED"
+            "integrity": "VERIFIED",
+            "dropped": []
           }
         }
       }

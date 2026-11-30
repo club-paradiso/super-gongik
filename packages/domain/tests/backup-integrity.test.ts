@@ -135,12 +135,14 @@ describe("full-document backup round trip", () => {
     if (!parsed.ok) return;
     expect(parsed.data).toEqual(data);
     expect(parsed.info).toEqual({
+      source: "BACKUP_FILE",
       formatVersion: 2,
       exportedAt: EXPORTED_AT,
       schemaVersion: CURRENT_SCHEMA_VERSION,
       migratedFrom: null,
       migrationIssues: [],
       integrity: "VERIFIED",
+      dropped: [],
     });
   });
 

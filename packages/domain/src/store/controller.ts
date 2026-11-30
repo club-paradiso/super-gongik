@@ -68,6 +68,24 @@ export type StoreRestoreRequest = {
   confirmDestructive?: boolean;
 };
 
+/**
+ * True when the live key holds the only copy of unreadable bytes, so writing
+ * would destroy them. A PARTIAL load is written back only by the user's next
+ * change; until then the original also stays at the live key.
+ */
+function holdsOnlyCopy(outcome: LoadOutcome): boolean {
+  return (
+    (outcome.kind === "RECOVERED" ||
+      outcome.kind === "CORRUPT" ||
+      outcome.kind === "PARTIAL") &&
+    outcome.quarantineInPlace
+  );
+}
+
+function noticeOf(outcome: LoadOutcome): LoadNotice | null {
+  return outcome.kind === "EMPTY" || outcome.kind === "LOADED" ? null : outcome;
+}
+
 const QUARANTINE_IN_PLACE_MESSAGE =
   "읽지 못한 저장본을 따로 보관할 공간이 없어, 그 원본을 지키려고 수정을 막았어요. 원본은 그대로 있어요. 기기 저장 공간을 확보한 뒤 새로고침해 주세요.";
 
@@ -171,15 +189,12 @@ export function createUserDataStore(options: {
       }
       let data = outcome.data;
       let lastError: string | null = null;
-      if (
-        (outcome.kind === "RECOVERED" || outcome.kind === "CORRUPT") &&
-        outcome.quarantineInPlace
-      ) {
+      if (holdsOnlyCopy(outcome)) {
         // Writing now would overwrite the only copy of the unreadable bytes.
         publish({
           phase: "READY",
           data,
-          notice: outcome,
+          notice: noticeOf(outcome),
           readOnly: true,
           lastError: QUARANTINE_IN_PLACE_MESSAGE,
         });
@@ -283,10 +298,7 @@ export function createUserDataStore(options: {
           "다른 탭에서 더 새로운 앱 버전이 데이터를 저장했어요. 덮어쓰지 않도록 수정을 막았어요. 새로고침해 주세요.",
       };
     }
-    if (
-      (stored.kind === "RECOVERED" || stored.kind === "CORRUPT") &&
-      stored.quarantineInPlace
-    ) {
+    if (holdsOnlyCopy(stored)) {
       return { ok: false, message: QUARANTINE_IN_PLACE_MESSAGE };
     }
 
@@ -315,6 +327,14 @@ export function createUserDataStore(options: {
       for (let attempt = 1; ; attempt += 1) {
         const ready = await writableBase();
         if (!ready.ok) {
+          // Visible even to screens that ignore the result: a refused write
+          // must never look like nothing happened (02-B).
+          if (
+            snapshot.phase === "READY" &&
+            snapshot.lastError !== ready.message
+          ) {
+            publish({ ...snapshot, lastError: ready.message });
+          }
           return {
             ok: false,
             errors: [{ code: "INVALID_FIELD", message: ready.message }],
