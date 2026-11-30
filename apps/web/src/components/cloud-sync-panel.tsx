@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Cloud, CloudOff, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
@@ -228,6 +229,19 @@ function SignIn() {
 
   return (
     <div className="cloud-signin">
+      {state.notice === "ACCOUNT_DELETED" ? (
+        <p className="save-message" role="status">
+          계정과 클라우드 데이터를 삭제했어요. 이 기기의 기록은 그대로예요.
+        </p>
+      ) : null}
+      <p className="field-hint" data-testid="cloud-signin-disclosure">
+        로그인하면 계정 정보(카카오는 닉네임·프로필 사진, Google은
+        이름·이메일·프로필 사진, 이메일 코드는 이메일 주소)를 클라우드 계정에
+        저장해요. 기록은 동기화를 켜기 전까지 올리지 않아요.{" "}
+        <Link className="privacy-link" href="/privacy">
+          개인정보 처리 안내
+        </Link>
+      </p>
       <div
         aria-label="소셜 계정으로 로그인"
         className="cloud-social-login"
@@ -481,6 +495,7 @@ function SignedIn({
             클라우드 데이터 삭제…
           </Button>
         )}
+        <AccountDeletion session={session} />
       </div>
 
       {state.diagnostics.length ? (
@@ -503,6 +518,113 @@ function SignedIn({
 }
 
 /** Preview what turning sync on does, then ask. Never uploads by itself. */
+const ACCOUNT_DELETE_WORD = "계정 삭제";
+
+/**
+ * Account deletion from the web (SG-PRIV-02). Separate from "클라우드 데이터
+ * 삭제" (rows only) and from wiping this device: it removes the account and
+ * every cloud row, and keeps this device's records. The user types the
+ * words and ticks the box; nothing is reported as done unless the server
+ * confirms.
+ */
+function AccountDeletion({ session }: { session: string }) {
+  const { cloud } = useCloud();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+
+  async function run() {
+    setBusy(true);
+    setResult("");
+    const outcome = await cloud.deleteAccount(session);
+    setBusy(false);
+    if (outcome.kind === "DELETED") return; // the panel switches to signed-out
+    setResult(
+      outcome.kind === "ACCOUNT_CHANGED"
+        ? ACCOUNT_CHANGED_MESSAGE
+        : outcome.kind === "UNSUPPORTED"
+          ? "이 버전에서는 계정을 삭제할 수 없어요."
+          : outcome.reason === "NETWORK"
+            ? "삭제 요청을 보내지 못했어요. 계정은 그대로예요. 연결을 확인하고 다시 시도해 주세요."
+            : "서버에서 계정을 삭제하지 못했어요. 계정은 그대로예요. 잠시 후 다시 시도해 주세요.",
+    );
+  }
+
+  if (!open) {
+    return (
+      <Button onClick={() => setOpen(true)} type="button" variant="danger">
+        계정 삭제…
+      </Button>
+    );
+  }
+  return (
+    <div
+      className="confirm-box"
+      role="group"
+      aria-label="계정 삭제 확인"
+      data-testid="account-deletion"
+    >
+      <p>
+        <strong>계정 삭제</strong>는 이 계정과 그 계정의 클라우드 동기화 기록,
+        클라우드 백업을 모두 지워요. 되돌릴 수 없어요. 이 기기에 저장된 기록은
+        지우지 않아요. 이 기기의 기록까지 지우려면 내 정보의 &lsquo;기기 데이터
+        초기화&rsquo;를 따로 써 주세요.{" "}
+        <Link className="privacy-link" href="/privacy">
+          개인정보 처리 안내
+        </Link>
+      </p>
+      <label className="form-field">
+        <span>
+          확인을 위해 &lsquo;{ACCOUNT_DELETE_WORD}&rsquo;라고 입력해 주세요
+        </span>
+        <input
+          autoComplete="off"
+          onChange={(event) => setTyped(event.target.value)}
+          value={typed}
+        />
+      </label>
+      <label className="restore-check">
+        <input
+          checked={checked}
+          onChange={(event) => setChecked(event.target.checked)}
+          type="checkbox"
+        />
+        <span>계정과 클라우드 데이터가 모두 지워지는 것을 확인했어요.</span>
+      </label>
+      {result ? (
+        <p className="form-error" role="alert">
+          {result}
+        </p>
+      ) : null}
+      <div className="backup-actions">
+        <Button
+          disabled={busy || !checked || typed.trim() !== ACCOUNT_DELETE_WORD}
+          onClick={() => void run()}
+          type="button"
+          variant="danger"
+        >
+          {busy ? "삭제하는 중…" : "계정 삭제"}
+        </Button>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            setTyped("");
+            setChecked(false);
+            setResult("");
+          }}
+          type="button"
+          variant="ghost"
+        >
+          취소
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function EnableFlow({
   restart = false,
   session,
@@ -576,6 +698,15 @@ function EnableFlow({
             보여드려요.
           </p>
         ) : null}
+        <p className="field-hint" data-testid="cloud-enable-disclosure">
+          동기화를 켜면 이 기기의 모든 복무 기록(병가 기록과 메모 포함)을
+          클라우드(Supabase 서울 리전)에 저장해요. 종단간 암호화되지 않아 서비스
+          운영자가 볼 수 있어요. 언제든 동기화를 끄거나 클라우드 데이터를 지울
+          수 있고, 이 기기의 기록은 그대로 남아요.{" "}
+          <Link className="privacy-link" href="/privacy">
+            개인정보 처리 안내
+          </Link>
+        </p>
         {notice ? (
           <p className="field-hint" role="status">
             {notice}

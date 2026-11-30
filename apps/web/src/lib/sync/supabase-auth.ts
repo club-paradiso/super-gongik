@@ -91,6 +91,17 @@ export async function loadSupabaseAuth(
       // This device only; other devices stay signed in.
       await client.auth.signOut({ scope: "local" });
     },
+    async deleteAccount() {
+      // supabase-js sends the session's access token; the function deletes
+      // exactly that user (supabase/functions/delete-account). It answers a
+      // browser only from an allow-listed origin (CORS).
+      const { data, error } = await client.functions.invoke<{
+        deleted?: boolean;
+      }>("delete-account", { method: "POST", body: {} });
+      if (!error && data?.deleted === true) return "DELETED";
+      const name = (error as { name?: string } | null)?.name ?? "";
+      return name === "FunctionsHttpError" ? "SERVER" : "NETWORK";
+    },
     transport: (userId) =>
       createSupabaseTransport(client, {
         identity: {

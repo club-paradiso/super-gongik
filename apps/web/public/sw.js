@@ -1,4 +1,4 @@
-const CACHE_NAME = "super-gongik-shell-v5";
+const CACHE_NAME = "super-gongik-shell-v6";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -46,8 +46,17 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+          // Only a successful app page refreshes the offline shell. Other
+          // pages (e.g. /privacy), error pages and redirects must never
+          // replace it, or the offline app would open that page instead.
+          if (
+            requestUrl.pathname === "/" &&
+            response.ok &&
+            response.type === "basic"
+          ) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+          }
           return response;
         })
         .catch(() => caches.match("/")),

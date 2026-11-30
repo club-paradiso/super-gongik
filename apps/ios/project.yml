@@ -117,6 +117,7 @@ targets:
         SGSignInEmail: $(SG_SIGN_IN_EMAIL)
         SGSignInNaver: $(SG_SIGN_IN_NAVER)
         SGCloudSync: $(SG_CLOUD_SYNC)
+        SGPrivacyPolicyURL: $(SG_PRIVACY_POLICY_URL)
         SGBuildCommit: $(SG_BUILD_COMMIT)
         SGBuildChannel: $(SG_BUILD_CHANNEL)
         NSSupportsLiveActivities: true

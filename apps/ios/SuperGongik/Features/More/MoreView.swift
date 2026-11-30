@@ -149,6 +149,10 @@ struct MoreView: View {
 
                     Section {
                         NavigationLink { AboutView() } label: { Label("계산 기준과 출처", systemImage: "book.closed") }
+                        // 02A-03: the same disclosure page as the web (SG_PRIVACY_POLICY_URL).
+                        if let url = AppConfig.current.privacyPolicyURL {
+                            Link(destination: url) { Label("개인정보 처리 안내", systemImage: "hand.raised") }
+                        }
                         LabeledContent { Text(Bundle.main.versionText) } label: { Label("버전", systemImage: "info.circle") }
                         // Build provenance: which commit and channel this
                         // install came from, so an old build on a phone is
