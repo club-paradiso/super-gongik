@@ -1,5 +1,7 @@
 "use client";
 
+import "@/lib/zod-config";
+
 import { RefreshCw, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
