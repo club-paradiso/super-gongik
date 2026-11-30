@@ -11,6 +11,7 @@ import {
   type AuthErrorKind,
   type CloudAuth,
   type CloudSession,
+  type SyncRestricted,
 } from "@/lib/sync/cloud-controller";
 import { createSupabaseTransport } from "@/lib/sync/supabase-transport";
 
@@ -27,6 +28,8 @@ type NativeSession = CloudSession & { accessToken: string };
 
 type CloudHost = {
   cloudConfigured(): boolean;
+  /** Absent or false: RESTRICTED (credentials alone never enable sync). */
+  cloudSyncEnabled?(): boolean;
   cloudBaseURL(): string;
   cloudAnonKey(): string;
   authHasStoredSession(): boolean;
@@ -137,6 +140,10 @@ export function createNativeCloud(
 
   const controller = createCloudController({
     configured: native.cloudConfigured(),
+    activation:
+      typeof native.cloudSyncEnabled === "function" && native.cloudSyncEnabled()
+        ? "ENABLED"
+        : "RESTRICTED",
     hasStoredSession: () => native.authHasStoredSession(),
     loadAuth: async () => auth,
     store,
@@ -167,7 +174,8 @@ export function createNativeCloud(
       for (const listener of sessionListeners) listener(plain);
     },
     preview: () => controller.previewEnable(),
-    enable: (preview: EnablePreview) => controller.enable(preview),
+    enable: (preview: EnablePreview | SyncRestricted) =>
+      controller.enable(preview),
     resolve: (
       expectedSession: string,
       resolutions: Record<string, ConflictResolution>,

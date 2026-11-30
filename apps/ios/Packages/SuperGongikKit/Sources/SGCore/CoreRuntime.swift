@@ -272,6 +272,7 @@ enum CloudHost {
         }
 
         let configured: @convention(block) () -> Bool = { cloud?.isConfigured ?? false }
+        let syncEnabled: @convention(block) () -> Bool = { cloud?.syncEnabled ?? false }
         let baseURL: @convention(block) () -> String = { cloud?.baseURL ?? "" }
         let anonKey: @convention(block) () -> String = { cloud?.anonKey ?? "" }
         let hasStoredSession: @convention(block) () -> Bool = { cloud?.hasStoredSession ?? false }
@@ -346,6 +347,7 @@ enum CloudHost {
         }
         return [
             "cloudConfigured": configured,
+            "cloudSyncEnabled": syncEnabled,
             "cloudBaseURL": baseURL,
             "cloudAnonKey": anonKey,
             "authHasStoredSession": hasStoredSession,

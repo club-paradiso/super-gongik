@@ -19518,6 +19518,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 //#region ../../apps/web/src/lib/sync-copy.ts
 /** One short label for the header chip and the settings panel. */
 	function syncLabel(state) {
+		if (state.restricted && state.phase === "SIGNED_IN") return {
+			text: "동기화 일시 중지 · 이 기기에 저장됨",
+			tone: "neutral"
+		};
 		switch (state.phase) {
 			case "UNCONFIGURED":
 			case "GUEST":
@@ -19739,12 +19743,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			this.name = "CloudAuthError";
 		}
 	};
+	const SYNC_RESTRICTED = { kind: "SYNC_RESTRICTED" };
 	const DIAGNOSTIC_LIMIT = 20;
 	const FOREGROUND_MIN_INTERVAL_MS = 6e4;
 	function createCloudController(options) {
 		const listeners = /* @__PURE__ */ new Set();
+		const restricted = (options.activation ?? "ENABLED") === "RESTRICTED";
 		let state = {
 			phase: options.configured ? "GUEST" : "UNCONFIGURED",
+			restricted,
 			email: null,
 			userId: null,
 			accountSession: null,
@@ -19817,7 +19824,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				diagnostics: (event) => set({ diagnostics: [event, ...state.diagnostics].slice(0, DIAGNOSTIC_LIMIT) })
 			});
 			engine = created;
-			scheduler = createSyncScheduler({
+			scheduler = restricted ? null : createSyncScheduler({
 				run: (reason) => {
 					lastAttempt = Date.now();
 					return created.sync(reason);
@@ -19833,7 +19840,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (sync.phase !== "SYNCING" && sync.localRevision !== null && current !== null && current > sync.localRevision && current !== lastRevision) {
 					lastRevision = current;
 					created.notifyLocalChange();
-					activeScheduler.localChange();
+					activeScheduler?.localChange();
 				}
 			}));
 			lastRevision = revision();
@@ -19843,7 +19850,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				lastRevision = current;
 				if (created.getStatus().phase === "SYNCING") return;
 				created.notifyLocalChange();
-				activeScheduler.localChange();
+				activeScheduler?.localChange();
 			}));
 			set({
 				phase: "SIGNED_IN",
@@ -19853,7 +19860,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				authError: null,
 				sync: await created.init()
 			});
-			if (created.getStatus().phase !== "DISABLED") activeScheduler.soon("sign-in");
+			if (activeScheduler && created.getStatus().phase !== "DISABLED") activeScheduler.soon("sign-in");
 		}
 		async function guard(task) {
 			try {
@@ -19957,7 +19964,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				});
 				if (loaded) await loaded.signOut().catch(() => void 0);
 			},
-			previewEnable: () => requireEngine().previewEnable(),
+			/** RESTRICTED: refused without a request (the preview pulls). */
+			previewEnable: async () => {
+				const current = requireEngine();
+				if (restricted) return SYNC_RESTRICTED;
+				return current.previewEnable();
+			},
 			/**
 			* Enable with the preview the user approved. The engine re-checks the
 			* preview's account, local revision and remote version and refuses a
@@ -19965,6 +19977,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* user to approve. After a sign-out or switch the preview is stale.
 			*/
 			async enable(preview) {
+				if (restricted || preview.kind === "SYNC_RESTRICTED") return SYNC_RESTRICTED;
 				const expected = preview.kind === "READY" ? preview.evidence.sessionId : state.accountSession;
 				const current = expected ? forAccount(expected) : null;
 				if (!current) return {
@@ -19973,11 +19986,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				};
 				return current.enable(preview);
 			},
-			syncNow: () => {
+			syncNow: async () => {
+				const current = requireEngine();
+				if (restricted) return current.getStatus();
 				lastAttempt = Date.now();
-				return requireEngine().sync("manual");
+				return current.sync("manual");
 			},
 			async resolveConflicts(expectedSession, resolutions) {
+				if (restricted) return SYNC_RESTRICTED;
 				const current = forAccount(expectedSession);
 				return current ? current.resolveConflicts(resolutions) : ACCOUNT_CHANGED;
 			},
@@ -19995,6 +20011,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			},
 			listBackups: () => requireEngine().listBackups(),
 			async uploadBackup(expectedSession) {
+				if (restricted) return SYNC_RESTRICTED;
 				const current = forAccount(expectedSession);
 				return current ? current.uploadBackup() : ACCOUNT_CHANGED;
 			},
@@ -20025,9 +20042,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* and merges everything again, so newer cloud versions are not skipped.
 			*/
 			async afterRestore(mode) {
-				if (!engine || !scheduler) return;
+				if (!engine) return;
 				if (mode === "REPLACE") await engine.requestFullResync();
-				scheduler.soon("restore");
+				scheduler?.soon("restore");
 			},
 			/**
 			* Local data was deleted on this device: sync is off here until the
@@ -20489,6 +20506,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		const controller = createCloudController({
 			configured: native.cloudConfigured(),
+			activation: typeof native.cloudSyncEnabled === "function" && native.cloudSyncEnabled() ? "ENABLED" : "RESTRICTED",
 			hasStoredSession: () => native.authHasStoredSession(),
 			loadAuth: async () => auth,
 			store,

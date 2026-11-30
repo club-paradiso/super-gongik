@@ -70,8 +70,23 @@ export type CloudAuth = {
 export type CloudPhase =
   "UNCONFIGURED" | "GUEST" | "LOADING" | "CODE_SENT" | "SIGNED_IN";
 
+/**
+ * ENABLED: sync runs as designed. RESTRICTED (containment, 02-A): sign-in,
+ * reading/downloading/deleting cloud data and turning sync off work; enabling,
+ * syncing (automatic or manual), conflict resolution and backup upload are
+ * refused, and no timer, local edit or connectivity hint starts a run. Local
+ * data, pending edits and the checkpoint are kept for when sync is enabled.
+ */
+export type CloudActivation = "ENABLED" | "RESTRICTED";
+
+/** Returned by actions that would write to the cloud while RESTRICTED. */
+export type SyncRestricted = { kind: "SYNC_RESTRICTED" };
+const SYNC_RESTRICTED: SyncRestricted = { kind: "SYNC_RESTRICTED" };
+
 export type CloudState = {
   phase: CloudPhase;
+  /** True while cloud sync is paused by the build (CloudActivation). */
+  restricted: boolean;
   email: string | null;
   userId: string | null;
   /**
@@ -88,6 +103,8 @@ export type CloudState = {
 
 export type CloudControllerOptions = {
   configured: boolean;
+  /** Defaults to ENABLED; hosts pass what the build allows. */
+  activation?: CloudActivation;
   /** Cheap local check (no network): was a session stored here before? */
   hasStoredSession: () => boolean;
   /** Load the auth provider (dynamic import of the SDK). */
@@ -105,8 +122,10 @@ const FOREGROUND_MIN_INTERVAL_MS = 60_000;
 
 export function createCloudController(options: CloudControllerOptions) {
   const listeners = new Set<() => void>();
+  const restricted = (options.activation ?? "ENABLED") === "RESTRICTED";
   let state: CloudState = {
     phase: options.configured ? "GUEST" : "UNCONFIGURED",
+    restricted,
     email: null,
     userId: null,
     accountSession: null,
@@ -191,14 +210,19 @@ export function createCloudController(options: CloudControllerOptions) {
         }),
     });
     engine = created;
-    scheduler = createSyncScheduler({
-      run: (reason) => {
-        lastAttempt = Date.now();
-        return created.sync(reason);
-      },
-      setTimer: options.setTimer,
-      clearTimer: options.clearTimer,
-    });
+    // RESTRICTED: no scheduler at all, so no timer, local edit, foreground or
+    // online hint can start a sync run. The engine still records local
+    // changes so they are pushed once sync is enabled.
+    scheduler = restricted
+      ? null
+      : createSyncScheduler({
+          run: (reason) => {
+            lastAttempt = Date.now();
+            return created.sync(reason);
+          },
+          setTimer: options.setTimer,
+          clearTimer: options.clearTimer,
+        });
     const activeScheduler = scheduler;
     detach.push(
       created.subscribe(() => {
@@ -215,7 +239,7 @@ export function createCloudController(options: CloudControllerOptions) {
         ) {
           lastRevision = current;
           created.notifyLocalChange();
-          activeScheduler.localChange();
+          activeScheduler?.localChange();
         }
       }),
     );
@@ -228,7 +252,7 @@ export function createCloudController(options: CloudControllerOptions) {
         // Changes a sync run commits itself are not local edits.
         if (created.getStatus().phase === "SYNCING") return;
         created.notifyLocalChange();
-        activeScheduler.localChange();
+        activeScheduler?.localChange();
       }),
     );
     set({
@@ -239,7 +263,7 @@ export function createCloudController(options: CloudControllerOptions) {
       authError: null,
       sync: await created.init(),
     });
-    if (created.getStatus().phase !== "DISABLED") {
+    if (activeScheduler && created.getStatus().phase !== "DISABLED") {
       activeScheduler.soon("sign-in");
     }
   }
@@ -360,8 +384,12 @@ export function createCloudController(options: CloudControllerOptions) {
       if (loaded) await loaded.signOut().catch(() => undefined);
     },
 
-    previewEnable: (): Promise<EnablePreview> =>
-      requireEngine().previewEnable(),
+    /** RESTRICTED: refused without a request (the preview pulls). */
+    previewEnable: async (): Promise<EnablePreview | SyncRestricted> => {
+      const current = requireEngine();
+      if (restricted) return SYNC_RESTRICTED;
+      return current.previewEnable();
+    },
 
     /**
      * Enable with the preview the user approved. The engine re-checks the
@@ -369,7 +397,12 @@ export function createCloudController(options: CloudControllerOptions) {
      * stale one (`STALE_PREVIEW`); the UI then shows a fresh preview for the
      * user to approve. After a sign-out or switch the preview is stale.
      */
-    async enable(preview: EnablePreview): Promise<EnableResult> {
+    async enable(
+      preview: EnablePreview | SyncRestricted,
+    ): Promise<EnableResult | SyncRestricted> {
+      if (restricted || preview.kind === "SYNC_RESTRICTED") {
+        return SYNC_RESTRICTED;
+      }
       const expected =
         preview.kind === "READY"
           ? preview.evidence.sessionId
@@ -379,9 +412,12 @@ export function createCloudController(options: CloudControllerOptions) {
       return current.enable(preview);
     },
 
-    syncNow: () => {
+    syncNow: async (): Promise<SyncStatus> => {
+      const current = requireEngine();
+      // RESTRICTED: report the state; never run (02-A containment).
+      if (restricted) return current.getStatus();
       lastAttempt = Date.now();
-      return requireEngine().sync("manual");
+      return current.sync("manual");
     },
 
     // Account-scoped actions name the account the user was looking at when
@@ -392,7 +428,8 @@ export function createCloudController(options: CloudControllerOptions) {
     async resolveConflicts(
       expectedSession: string,
       resolutions: Record<string, ConflictResolution>,
-    ): Promise<SyncStatus | AccountChanged> {
+    ): Promise<SyncStatus | AccountChanged | SyncRestricted> {
+      if (restricted) return SYNC_RESTRICTED;
       const current = forAccount(expectedSession);
       return current ? current.resolveConflicts(resolutions) : ACCOUNT_CHANGED;
     },
@@ -419,7 +456,8 @@ export function createCloudController(options: CloudControllerOptions) {
 
     async uploadBackup(
       expectedSession: string,
-    ): Promise<UploadBackupResponse | AccountChanged> {
+    ): Promise<UploadBackupResponse | AccountChanged | SyncRestricted> {
+      if (restricted) return SYNC_RESTRICTED;
       const current = forAccount(expectedSession);
       return current ? current.uploadBackup() : ACCOUNT_CHANGED;
     },
@@ -457,9 +495,11 @@ export function createCloudController(options: CloudControllerOptions) {
      * and merges everything again, so newer cloud versions are not skipped.
      */
     async afterRestore(mode: "MERGE" | "REPLACE") {
-      if (!engine || !scheduler) return;
+      if (!engine) return;
+      // Recorded even while RESTRICTED, so the first sync after enabling
+      // pulls everything again.
       if (mode === "REPLACE") await engine.requestFullResync();
-      scheduler.soon("restore");
+      scheduler?.soon("restore");
     },
 
     /**

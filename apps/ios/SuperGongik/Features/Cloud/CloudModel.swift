@@ -24,6 +24,9 @@ final class CloudModel {
             }
 
             let phase: String
+            /// The build keeps sync RESTRICTED (02-A containment). Optional so
+            /// an older core bundle still decodes.
+            let restricted: Bool?
             let email: String?
             let userId: String?
             let accountSession: String?
@@ -83,7 +86,9 @@ final class CloudModel {
     }
 
     var isConfigured: Bool { auth != nil }
-    var services: CoreCloudServices? { auth.map { SupabaseCloudServices(auth: $0) } }
+    var services: CoreCloudServices? {
+        auth.map { SupabaseCloudServices(auth: $0, syncEnabled: AppConfig.current.cloudSyncEnabled) }
+    }
 
     /// After the store opened: start the controller (guests: no request) and
     /// follow its state.

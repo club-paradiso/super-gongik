@@ -15,6 +15,52 @@ Two rules hold everywhere below:
   `supersedes` and `deletedAt`. Server columns such as `server_updated_at`,
   `created_at`, `reset_at` are informational.
 
+## 0. Activation switch (containment, OPERATION LIBERATION 02-A)
+
+Supabase credentials no longer turn sync on by themselves:
+
+| Web `NEXT_PUBLIC_CLOUD_SYNC` / iOS `SG_CLOUD_SYNC` | With Supabase URL + anon key        | Without    |
+| -------------------------------------------------- | ----------------------------------- | ---------- |
+| unset or anything else / `NO` (default)            | **RESTRICTED**                      | local-only |
+| `enabled` / `YES`                                  | ENABLED: everything below           | local-only |
+| `off` (web)                                        | local-only, no cloud UI, no network | local-only |
+
+In RESTRICTED mode:
+
+- **Still works:** sign-in, the account line, listing, downloading and
+  deleting cloud backups, deleting cloud data, turning sync off on this device,
+  and sign-out.
+- **Refused without a request:** the enable preview, enabling, "지금 동기화",
+  conflict resolution and backup upload all return `SYNC_RESTRICTED`.
+- **No automatic runs:** there is no scheduler, so no timer, local edit,
+  foreground or online event starts a run.
+- **Nothing is deleted:** local data, pending edits and the sync checkpoint are
+  kept. A REPLACE restore still records the full-resync request, so the first
+  sync after enabling pulls everything again.
+- **What the user sees:** "동기화 일시 중지 · 이 기기에 저장됨" and a notice that
+  nothing local was deleted (web panel and iOS 클라우드 동기화).
+
+Why it exists: issue #29's activation gates are not all met, Production
+reportedly has the Supabase values (issue #29, 2026-10-14), and two silent
+overwrite paths are reproduced (SG-SYNC-01, SG-SYNC-02; fixed in 02-B). Until
+then, sync must be an explicit, reviewable switch.
+
+### Owner activation plan
+
+1. **Merging this change pauses sync on any deployment that has the Supabase
+   values but not `NEXT_PUBLIC_CLOUD_SYNC=enabled`, Production included.**
+   Existing users keep their local data and can still download or delete
+   their cloud data. Their pending edits stay local until sync is enabled.
+2. Do not set `enabled` in Production until all of these are true:
+   - SG-SYNC-01 and SG-SYNC-02 are fixed (02-B);
+   - the privacy policy (02A-03) is published;
+   - the redirect allow-list is fixed (`docs/AUTH_REDIRECTS.md`);
+   - issue #29's remaining gates (iPhone/Safari, hosted consent checks) pass.
+3. To restore sync temporarily (owner decision), set
+   `NEXT_PUBLIC_CLOUD_SYNC=enabled` for that environment and redeploy.
+4. Rollback: remove the variable (back to RESTRICTED) or set `off`. Nothing
+   is lost either way.
+
 ## 1. Architecture
 
 ```text
