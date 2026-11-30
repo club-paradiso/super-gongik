@@ -25,7 +25,9 @@ import {
 
 import { RestorePointControls } from "@/components/restore-point";
 import { Button } from "@/components/ui/button";
+import { useSeoulToday } from "@/hooks/use-seoul-today";
 import { getBackupReminderStore } from "@/lib/backup-reminder";
+import { compensationHistoryToCsv } from "@/lib/compensation-csv";
 import { downloadTextFile } from "@/lib/download";
 import { droppedLabel } from "@/lib/recovery-copy";
 import {
@@ -175,6 +177,7 @@ export function BackupPanel({
   >({});
   const [confirmed, setConfirmed] = useState<{ revision: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const today = useSeoulToday();
 
   const current = summarizeUserData(data, "");
   const hasCurrentData = Boolean(data.profile) || current.events > 0;
@@ -397,6 +400,24 @@ export function BackupPanel({
           >
             <Download aria-hidden="true" size={18} />
             연가 사용 내역 CSV
+          </Button>
+          <Button
+            disabled={!data.profile}
+            onClick={() => {
+              const csv = compensationHistoryToCsv(data, today);
+              if (csv) {
+                downloadTextFile(
+                  `super-gongik-pay-${stamp(new Date())}.csv`,
+                  csv,
+                  "text/csv;charset=utf-8",
+                );
+              }
+            }}
+            type="button"
+            variant="outline"
+          >
+            <Download aria-hidden="true" size={18} />
+            월별 급여 내역 CSV
           </Button>
         </div>
       ) : null}

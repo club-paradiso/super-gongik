@@ -20,6 +20,8 @@ import { selectRuleByDate } from "./selector";
  * BEFORE_VERIFIED_RULES: the date is before the oldest verified rule.
  * NO_RULE_FOR_PERIOD: a gap between verified rules.
  * AMBIGUOUS_RULES: more than one verified rule applies (data error).
+ * RULE_NOT_AUTOCALCULATED: a rule covers the date but is marked as not for
+ *   automatic calculation (e.g. figures recorded from a budget document).
  * RULE_CHANGES_WITHIN_MONTH: the month straddles two rules.
  * OUTSIDE_SERVICE_PERIOD: before call-up or after discharge.
  *
@@ -35,6 +37,7 @@ export type CompensationAvailabilityStatus =
   | "BEFORE_VERIFIED_RULES"
   | "NO_RULE_FOR_PERIOD"
   | "AMBIGUOUS_RULES"
+  | "RULE_NOT_AUTOCALCULATED"
   | "RULE_CHANGES_WITHIN_MONTH"
   | "OUTSIDE_SERVICE_PERIOD";
 
@@ -133,6 +136,8 @@ export function compensationAvailabilityCaption(
       return `${availability.policyYear}년 보수 기준 확인 중`;
     case "NOT_YET_PUBLISHED":
       return `${availability.policyYear}년 보수 기준 확정 전`;
+    case "RULE_NOT_AUTOCALCULATED":
+      return `${availability.policyYear}년 보수 기준 확인 중`;
     default:
       return null;
   }
@@ -165,6 +170,13 @@ export function compensationPolicyAvailability(
       status: "AMBIGUOUS_RULES",
       policyYear,
       message: "같은 날짜에 둘 이상의 보수 규칙이 적용돼 계산을 멈췄어요.",
+    };
+  }
+  if (selection.status === "UNSUPPORTED_NOT_AUTOCALCULABLE") {
+    return {
+      status: "RULE_NOT_AUTOCALCULATED",
+      policyYear,
+      message: `${policyYear}년 보수 기준은 아직 자동 계산할 만큼 확인되지 않아 이 달 급여는 계산하지 않아요. 지급 기관의 명세로 확인해 주세요.`,
     };
   }
 

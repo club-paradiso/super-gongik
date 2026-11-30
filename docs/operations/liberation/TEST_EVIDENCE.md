@@ -68,3 +68,81 @@ PASS    chromium update
 ## E-07 환경 제약
 
 `playwright install webkit` → `cdn.playwright.dev`, `playwright.download.prss.microsoft.com` 403(네트워크 정책). WebKit 결과는 CI `webkit` 잡에서만 얻는다.
+
+## E-08 WebKit (CI `webkit` 잡, PR #116)
+
+| 커밋                              | Chromium 콜드스타트 | Chromium 업데이트                                         | WebKit 콜드스타트                                                                        | WebKit 업데이트 |
+| --------------------------------- | ------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------- |
+| `dab23e4`                         | PASS                | FAIL (닫힘 직후 버튼 상태를 한 번만 측정 — 게이트 타이밍) | FAIL `precache not ready`                                                                | PASS            |
+| `24eb609` (ignoreVary, 대기 보정) | PASS                | PASS                                                      | FAIL `{"ready":false,"assets":0}`                                                        | PASS            |
+| `283916b` (진단)                  | PASS                | PASS                                                      | FAIL `{"stored":0,"install":"precached","caches":["sg-precache-…","sg-runtime-assets"]}` | PASS            |
+
+`283916b` 진단: 설치는 끝났고 캐시도 있지만 항목 0개. 다음 커밋은 순차 쓰기 + 설치 전 읽기 검증(`5a7a885`), 페이지 쪽 Cache Storage 보고(`6e8d6a1`).
+
+## E-09 성능 (`apps/web/tests/perf`, `npx vitest bench --run tests/perf`)
+
+같은 합성 데이터(연가·병가·지각·조퇴·외출 혼합, 300건 실제 명령으로 생성 후 스키마 검증 복제), 이 컨테이너(데스크톱급 CPU). 평균(ms):
+
+| 레코드 | 투영(전) | 투영(후) | 로드(JSON+스키마) | 저장(stringify) | 기록 1건 추가 |
+| ------ | -------- | -------- | ----------------- | --------------- | ------------- |
+| 0      | 0.010    | 0.010    | 0.008             | 0.002           | 0.008         |
+| 100    | 0.69     | 0.11     | 0.54              | 0.07            | 0.034         |
+| 1,000  | 51.9     | 1.86     | 4.96              | 0.96            | 0.27          |
+| 5,000  | 1,264    | 32.8     | 26.4              | 4.8             | 1.43          |
+
+구성 분해(1,000건, 전): 연가 원장 56.7ms, 나머지(진행률·부여·보수·근무일)는 μs 단위. 동치 테스트 `packages/domain/tests/leave-overlaps.test.ts`(무작위 10세트 + 3,000건), 변이 2종(정렬 제거, 종료 조건 변경) 모두 검출. 실기기 측정은 하지 않았다.
+
+## E-10 CSP (`scripts/release-gate-csp.cjs`, 로컬 Chromium)
+
+헤더: `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; … connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; … frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. 첫 실행 위반 1건(zod 4 JIT 탐지 `Function("")`) → `z.config({ jitless: true })` 후 0건. 파서 결과: CSV·XLSX 미리보기, HWPX·HWP·PDF(공개 기관 문서) "개인 복무기록 표를 찾지 못함"(규정 문서를 기록으로 만들지 않음). OCR은 미실행.
+
+## E-11 정책 (`packages/rules/tests/not-autocalculable.test.ts`)
+
+수정 전 코드로 실행: 10개 중 8개 실패(2027 계산 금지 번들의 표식 금액 7,777,777원이 기본 보수로 계산됨). 수정 후 10개 통과. 2027 기준 재확인(korean-law MCP `get_annexes`, 공무원보수규정 별표 13, 기준일 2027-01-01): MST 288433, "<개정 2026. 1. 2.>", 병장 1,500,000원 — 2027 개정 공포 없음 → `PUBLICATION_UNVERIFIED` 유지.
+
+## E-12 접근성 (`scripts/release-gate-a11y.cjs`, axe-core 4.13.0, 로컬 Chromium)
+
+태그 wcag2a·2aa·21a·21aa·22aa. 온보딩·홈·캘린더·기록 편집·급여·내 정보·/privacy × 라이트·다크 = 14개 감사, 위반 0. 편집 시트를 열자마자 측정하면 대비 위반 6건(페이드 인 중 혼합색) → 전환 종료 후 0건. 자동 감사는 WCAG 적합성 주장이 아니다.
+
+## E-13 WebKit 원인 확정 (로컬 Playwright 1.55 WebKit, 환경 `super-gongik`에서 설치)
+
+Cache Storage 왕복(앱과 무관, 같은 출처 페이지에서 `caches.open → put → match`):
+
+| 컨텍스트                    | 127.0.0.1          | localhost          |
+| --------------------------- | ------------------ | ------------------ |
+| `browser.newContext()`      | `ok` (항목 1)      | `ok` (항목 1)      |
+| `launchPersistentContext()` | `missing` (항목 0) | `missing` (항목 0) |
+
+추가 관찰: WebKit에서 `context.setOffline(true)` 상태의 탐색은 워커가 답할 수 있어도 "WebKit encountered an internal error"로 실패. 에뮬레이션 없이 프록시 차단만 하면 워커가 앱을 제공. `page.reload()`는 워커를 우회(네트워크로 감). 프록시가 연결을 받은 뒤 끊는 방식에서는 5회 중 2~3회 워커가 응답 불능(SG_STATUS 무응답, 페이지는 로딩 화면). 포트를 닫아 연결 거부로 바꾼 뒤:
+
+```
+run 1..5  webkit offline-cold-start PASS | webkit update PASS
+run 1..2  chromium offline-cold-start PASS | chromium update PASS
+```
+
+LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + 글꼴 89개가 보존됨(`files kept`). 그 전 WebKit 실행에서는 오프라인 첫 화면에서 글꼴 조각 2개가 로드 실패로 보고됐다.
+
+## E-14 운영 스모크 (읽기 전용, 2026-11-30, 환경 `super-gongik`)
+
+`https://super-gongik.vercel.app`: `/` 200 text/html, `/privacy` 200, `/manifest.webmanifest` 200, `/sw.js` 200 (2,114 B = main의 기존 정적 워커와 같은 크기), `/icon-192.png` 200. 헤더: HSTS `max-age=63072000; includeSubDomains; preload`(Vercel), nosniff, X-Frame-Options DENY, Referrer-Policy. CSP 없음(이 작업 병합 전 버전). 운영 배포 커밋: GitHub 배포 기록상 `1556715` Production success. Vercel API는 보유 토큰이 이 팀 프로젝트 권한 없음(403)으로 직접 확인 불가. 앱 부팅·핵심 흐름의 운영 확인은 병합 배포 후 다시 한다.
+
+## E-15 main 기준선 CI
+
+실행 46415798456 (main `15567150`, push): Verify workspace, Database policies and Supabase transport, Release gate · WebKit mobile, iOS conformance/persistence/app build, iOS app tests and screenshot QA, iOS UI flows × 3 (iPhone 16 / 16e / 16 Pro) — **8개 모두 success**. 02-B 통합본의 CI 검증 완료.
+
+## E-16 의존성 감사 (`pnpm audit --prod`, 2026-11-30)
+
+전: 28건 — critical 3 (next: RCE in next/og ImageResponse, RCE in Image Optimization, RCE in `use cache`), high 9 (next SSRF·DoS, zod 메모리 고갈, brace-expansion, sharp, source-map-js), moderate 14, low 2.
+
+조치: next 16.3.3 → 16.4.6, eslint-config-next 16.4.6, zod 4.5.4 → 4.6.7(앱 번들의 zod는 단일 인스턴스 4.6.7; 4.5.4는 개발용 eslint 플러그인 경로만). 3주 이상 지난 릴리스로 선택.
+
+후: 9건 — critical 0. 남은 항목과 도달성:
+
+| 패키지                               | 경로                                | 판단                                                                                   |
+| ------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| brace-expansion (high×4, moderate×2) | exceljs → archiver → glob/minimatch | xlsx **쓰기**(압축 시 파일 glob)용. 앱은 브라우저에서 xlsx를 읽기만 함 → 도달하지 않음 |
+| uuid (moderate)                      | exceljs → uuid                      | buf 인자를 넘기는 v3/v5/v6 호출 없음                                                   |
+| source-map-js (high)                 | next → postcss                      | 빌드 도구                                                                              |
+| fast-xml-parser (low)                | @ssabrojs/hwpxjs                    | 악성 HWPX의 CPU 지연. 사용자 자신의 탭에서만 발생, 데이터 영향 없음                    |
+
+업그레이드 후 확인: lint·format·typecheck·test(952 통과)·build 0, `sg-core.js` 재생성(zod 변경 반영), 계약 픽스처 불변(33), 게이트 전부 통과 — WebKit·Chromium 오프라인/업데이트, CSP 위반 0, 접근성 14/14, 레이아웃 5폭, HORIZON(WebKit 로컬).

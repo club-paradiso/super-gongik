@@ -173,14 +173,41 @@ export function findLeaveOverlaps(events: readonly ServiceEvent[]): {
   const live = events.filter(
     (event) => isLive(event) && chargesLeaveTime(event.eventType),
   );
+  // Sweep in start-date order: once a later-starting record starts after
+  // this one ends, no record after it can share a date with this one. This
+  // skips only pairs that compareLeaveRecords would call NONE anyway; every
+  // other pair is judged exactly as before, in its original orientation,
+  // and the output keeps the all-pairs order (tests/leave-overlaps.test.ts).
+  // The all-pairs scan was O(n²) and dominated the home screen at 1,000
+  // records (LIB-PERF-01).
+  const byStart = live
+    .map((_, index) => index)
+    .sort(
+      (a, b) =>
+        compareDateOnly(live[a]!.startDate, live[b]!.startDate) || a - b,
+    );
+  const found: Array<{ i: number; j: number; verdict: LeaveOverlapVerdict }> =
+    [];
+  for (let p = 0; p < byStart.length; p += 1) {
+    const first = byStart[p]!;
+    for (let q = p + 1; q < byStart.length; q += 1) {
+      const second = byStart[q]!;
+      if (compareDateOnly(live[second]!.startDate, live[first]!.endDate) > 0) {
+        break;
+      }
+      const i = Math.min(first, second);
+      const j = Math.max(first, second);
+      const verdict = compareLeaveRecords(live[i]!, live[j]!);
+      if (verdict !== "NONE") found.push({ i, j, verdict });
+    }
+  }
+  found.sort((x, y) => x.i - y.i || x.j - y.j);
   const conflicts: Array<[string, string]> = [];
   const unresolved: Array<[string, string]> = [];
-  for (let i = 0; i < live.length; i += 1) {
-    for (let j = i + 1; j < live.length; j += 1) {
-      const verdict = compareLeaveRecords(live[i]!, live[j]!);
-      if (verdict === "CONFLICT") conflicts.push([live[i]!.id, live[j]!.id]);
-      if (verdict === "UNRESOLVED") unresolved.push([live[i]!.id, live[j]!.id]);
-    }
+  for (const { i, j, verdict } of found) {
+    const pair: [string, string] = [live[i]!.id, live[j]!.id];
+    if (verdict === "CONFLICT") conflicts.push(pair);
+    else unresolved.push(pair);
   }
   return { conflicts, unresolved };
 }

@@ -18,7 +18,7 @@
     "@super-gongik/domain": "workspace:*",
     "@super-gongik/importer": "workspace:*",
     "@super-gongik/rules": "workspace:*",
-    "zod": "^4.5.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "rolldown": "1.2.6",

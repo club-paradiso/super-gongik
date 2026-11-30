@@ -205,6 +205,23 @@ jobs:
           timeout 30 bash -c 'until curl -fsS http://127.0.0.1:3001/ >/dev/null; do sleep 1; done'
           node scripts/release-gate-offline.cjs
           { echo "### Offline and update gate"; echo '```'; cat "$RELEASE_GATE_ARTIFACT_DIR/offline-gate.json" | python3 -c 'import json,sys; [print(r["verdict"], r["engine"], r["scenario"]) for r in json.load(sys.stdin)]'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Content-Security-Policy gate (WebKit and Chromium)
+        # Walks onboarding, every tab, /privacy and all five file parsers
+        # (CSV, XLSX, HWPX, HWP, text PDF) and fails on any CSP violation.
+        env:
+          NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
+          RELEASE_GATE_BASE_URL: http://127.0.0.1:3000
+        run: |
+          RELEASE_GATE_BROWSER=webkit node scripts/release-gate-csp.cjs
+          RELEASE_GATE_BROWSER=chromium node scripts/release-gate-csp.cjs
+      - name: Accessibility gate (axe-core WCAG 2.x A/AA, WebKit and Chromium)
+        # Automated rules only; not a WCAG conformance claim.
+        env:
+          NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
+          RELEASE_GATE_BASE_URL: http://127.0.0.1:3000
+        run: |
+          RELEASE_GATE_BROWSER=webkit node scripts/release-gate-a11y.cjs
+          RELEASE_GATE_BROWSER=chromium node scripts/release-gate-a11y.cjs
       - name: HORIZON responsive and live preference gate
         env:
           NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules

@@ -72,6 +72,23 @@ export function parseRuleBundle(value: unknown): RuleBundle {
   return ruleBundleSchema.parse(value);
 }
 
+/**
+ * Statuses whose values may feed an automatic calculation. Everything else
+ * (DO_NOT_AUTOCALCULATE, REQUIRES_SOURCE_TABLE, REQUIRES_INSTITUTION_INPUT,
+ * DRAFT, SUPERSEDED, RETIRED) may be recorded for reference but must never
+ * produce a number (LIB-POL-01).
+ */
+export const AUTO_CALCULABLE_STATUSES = [
+  "VERIFIED",
+  "VERIFIED_CONTEXTUAL",
+] as const;
+
+export function isAutoCalculable(bundle: RuleBundle): boolean {
+  return (AUTO_CALCULABLE_STATUSES as readonly string[]).includes(
+    bundle.status,
+  );
+}
+
 export function getRuleLifecycleState(bundle: RuleBundle): RuleLifecycleState {
   if (
     bundle.status === "DRAFT" ||
