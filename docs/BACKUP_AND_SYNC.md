@@ -452,11 +452,106 @@ the unreadable original is and offers it as a download.
 No part of this was verified on a real iPhone or in iOS Safari/WebKit.
 Assumptions that remain unverified there: `localStorage` quota (~5 MB,
 UTF-16 accounting in some engines), eviction of site data for home-screen
-apps after inactivity (`navigator.storage.persist()` is requested but may be
-declined), and file-picker behavior.
+apps after inactivity (`navigator.storage.persist()` is requested once there
+is data but may be declined; see section 8a), and file-picker behavior.
 
 The service worker caches the app shell only; it never reads or writes user
 data. Going online triggers no data code path.
+
+## 8a. Web storage health, persistence and backup reminder (SG-DATA-03)
+
+Code: `apps/web/src/lib/storage-health.ts` (capability detection),
+`apps/web/src/lib/backup-reminder.ts` (reminder timing and metadata),
+`apps/web/src/lib/storage-copy.ts` (wording), `apps/web/src/hooks/use-storage-health.ts`,
+`apps/web/src/components/storage-health.tsx` (banner and the 내 정보 →
+"이 기기 저장 상태" card). Tests: `apps/web/tests/storage-health.test.ts`,
+`backup-reminder.test.ts`, `browser-storage-capabilities.test.ts`.
+
+### States
+
+| State                   | How it is detected                                                                                                                                                                              | What the user sees                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| storage available       | a probe writes and removes `super-gongik:probe` in `localStorage`                                                                                                                               | nothing                                                                                                 |
+| storage unavailable     | accessing `localStorage` throws (`SecurityError`: blocked site data, some private modes), is `null`, or the probe write throws (`QuotaExceededError`: full, or zero quota in old private modes) | a banner before the user types anything, with what to do; the store is already read-only if load failed |
+| persistence granted     | `navigator.storage.persisted()` is true                                                                                                                                                         | "되도록 지우지 않겠다고 답했어요 … 그래도 지워질 수 있어요" (never "permanent")                         |
+| persistence not granted | `persisted()`/`persist()` answered false                                                                                                                                                        | the same card says the browser may clear the data, and offers "브라우저에 보관 요청하기"                |
+| persistence unknown     | the API is missing (`UNSUPPORTED`) or threw (`UNKNOWN`)                                                                                                                                         | "이 브라우저는 데이터 보관 상태를 알려 주지 않아요." / "확인하지 못했어요."                             |
+| approaching quota       | `estimate()` usage/quota ≥ 0.8 (only where the API exists) **or** this origin's `localStorage` ≥ 80 % of an assumed 5 MiB cap (`estimate()` does not reliably count `localStorage`)             | a dismissible banner with a backup button                                                               |
+| last write failed       | the store's `lastError` (repository surfaces `QuotaExceededError`, `SecurityError` and every other `setItem` failure)                                                                           | `StorageNotice` (role=alert); the change is not shown as saved                                          |
+| backup overdue          | data exists and both the last full JSON export and the first time this device held data are ≥ 14 days old, and not snoozed                                                                      | a calm reminder with "백업 내려받기" and "나중에" (hides it for 7 days)                                 |
+
+Only one of the banner states shows at a time (unavailable > near quota >
+backup overdue), and the backup reminder waits while `StorageNotice` shows a
+load notice or a write error, so warnings do not pile up.
+
+### When `persist()` is called
+
+Never on first paint of an empty app. Automatically **once per page**, only
+after a service profile exists, only where storage works, and not when the
+Permissions API reports `persistent-storage` as denied. Before SG-DATA-03 the
+hook called it on every snapshot (every write), which can re-prompt in
+Firefox. The user can also ask explicitly from the storage card. Chromium
+grants silently by engagement heuristics (so a later page load may get
+"yes"); Firefox may prompt; WebKit (Safari 17+) applies its own storage
+policy and its answer in a Safari tab vs a Home Screen web app has not been
+verified on a device. Nothing depends on the answer except the wording.
+
+### Backup reminder timing
+
+- Overdue after **14 days** (iOS uses 30; browser storage is easier to lose
+  than an app container that the OS backs up).
+- The clock starts when the device first holds data, so a user who just
+  onboarded is not nagged, and restarts at every full JSON export
+  (`downloadFullBackup`). CSV exports do not count: they cannot be restored.
+- "나중에" snoozes for **7 days**; an export clears the snooze; deleting all
+  data resets the clock.
+- Metadata lives at `super-gongik:backup-reminder:v1` (per device and per
+  origin storage; "delete all data" removes it with the other app keys). A
+  page cannot know whether the user kept the downloaded file (the iOS
+  download sheet can be cancelled), so the copy only says "내려받은".
+
+### Home Screen web app and Safari tab
+
+Whether an installed web app shares storage with the browser tab differs by
+platform and version, so the app assumes nothing. `(display-mode:
+standalone)` / `navigator.standalone` only tailor the wording: in a Home
+Screen app the onboarding restore card says the browser tab's records may not
+be here and points at backup → restore; in a tab, the storage card says the
+Home Screen app may not see this tab's records. Export and import are
+reachable in both (onboarding restore card, 내 정보 → 백업과 복원).
+
+Eviction is indistinguishable from a first visit (everything in the origin is
+gone, including the reminder metadata), so the onboarding screen keeps its
+"이미 쓰던 기록이 있나요?" restore entry.
+
+### localStorage vs IndexedDB (evaluation, no migration)
+
+| Concern     | localStorage today                                                                                                                                                        | IndexedDB                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Atomicity   | one `setItem` per document is all-or-nothing; previous/current are two writes, ordered so that a crash between them leaves a readable generation (section 7)              | multi-key transactions would make generations one commit; not needed for correctness today      |
+| Size        | ~5 MiB per origin (UTF-16 in some engines). ~0.7 MB per 1,500 events, up to three full copies plus quarantine. Now monitored (80 % warning); writes fail safely beyond it | quota is a share of disk (far larger)                                                           |
+| Multi-tab   | Web Locks + compare-and-set in one synchronous block; `storage` events notify other tabs                                                                                  | transactions give compare-and-set; change notification needs BroadcastChannel                   |
+| Generations | separate keys (`previous`, `pre-restore`, `quarantine:*`)                                                                                                                 | same layout as object-store keys                                                                |
+| Eviction    | the origin's storage is evicted as a whole; WebKit's removal of script-writable storage for sites not used for a while applies to both                                    | no better retention                                                                             |
+| Cost        | synchronous `JSON.stringify`/`setItem` of ~1 MB on the main thread per save                                                                                               | async, but more code paths (upgrade events, blocked versions, private-mode gaps in old Firefox) |
+
+Recommendation: keep `localStorage`. There is no concrete defect it causes
+today, and moving to IndexedDB would not reduce eviction risk, which is the
+finding here. Revisit — as a new `KeyValueStorage` adapter behind the existing
+async port, with a one-time copy — if near-quota warnings appear for real
+histories (documents above ~1.5 MB), if binary attachments are added, or if
+main-thread save time becomes measurable on low-end phones.
+
+### Not verified here (DIRECTIVE 02-C, physical devices)
+
+- iOS Safari tab vs Home Screen web app: separate storage, and whether
+  `persist()` is granted in either.
+- WebKit eviction of data for sites not used for a while, and whether a
+  granted `persist()` changes it.
+- Real `localStorage` quota and `estimate()` values on iOS and Android
+  Chrome; the private-mode behaviour of current Safari/Chrome/Samsung Internet.
+- Whether the iOS download sheet for the JSON backup is cancelled (the
+  reminder resets when the download starts).
 
 ## 9. Current limitations
 

@@ -1251,3 +1251,43 @@ ul.snapshot-list li div {
     grid-column: 2 / -1;
   }
 }
+
+/* Device storage status (SG-DATA-03) ------------------------------------- */
+
+.storage-status h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-label);
+  font-weight: 750;
+}
+
+.storage-status__rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.storage-status__rows div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.storage-status__rows dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.storage-status__rows dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.storage-status__limits {
+  display: grid;
+  gap: 4px;
+}
