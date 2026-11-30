@@ -12118,6 +12118,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function parseRuleBundle(value) {
 		return ruleBundleSchema.parse(value);
 	}
+	/**
+	* Statuses whose values may feed an automatic calculation. Everything else
+	* (DO_NOT_AUTOCALCULATE, REQUIRES_SOURCE_TABLE, REQUIRES_INSTITUTION_INPUT,
+	* DRAFT, SUPERSEDED, RETIRED) may be recorded for reference but must never
+	* produce a number (LIB-POL-01).
+	*/
+	const AUTO_CALCULABLE_STATUSES = ["VERIFIED", "VERIFIED_CONTEXTUAL"];
+	function isAutoCalculable(bundle) {
+		return AUTO_CALCULABLE_STATUSES.includes(bundle.status);
+	}
 	function getRuleLifecycleState(bundle) {
 		if (bundle.status === "DRAFT" || bundle.status === "SUPERSEDED" || bundle.status === "RETIRED") return bundle.status;
 		return "VERIFIED";
@@ -12179,11 +12189,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			candidateRuleVersions: applicable.map((bundle) => bundle.version),
 			warnings: ["같은 날짜에 둘 이상의 규칙이 적용되어 계산을 중단했습니다."]
 		};
+		const rule = applicable[0];
+		if (!isAutoCalculable(rule)) return {
+			status: "UNSUPPORTED_NOT_AUTOCALCULABLE",
+			domain,
+			calculationDate,
+			candidateRuleVersions: [rule.version],
+			warnings: [`${calculationDate}에 해당하는 규칙(${rule.version})은 자동 계산하지 않도록 표시되어 있어 계산하지 않았습니다.`]
+		};
 		return {
 			status: "SUPPORTED",
 			domain,
 			calculationDate,
-			rule: applicable[0],
+			rule,
 			warnings: []
 		};
 	}
@@ -12358,6 +12376,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			case "PUBLISHED_VERIFICATION_PENDING":
 			case "RETRIEVAL_BLOCKED": return `${availability.policyYear}년 보수 기준 확인 중`;
 			case "NOT_YET_PUBLISHED": return `${availability.policyYear}년 보수 기준 확정 전`;
+			case "RULE_NOT_AUTOCALCULATED": return `${availability.policyYear}년 보수 기준 확인 중`;
 			default: return null;
 		}
 	}
@@ -12375,6 +12394,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			status: "AMBIGUOUS_RULES",
 			policyYear,
 			message: "같은 날짜에 둘 이상의 보수 규칙이 적용돼 계산을 멈췄어요."
+		};
+		if (selection.status === "UNSUPPORTED_NOT_AUTOCALCULABLE") return {
+			status: "RULE_NOT_AUTOCALCULATED",
+			policyYear,
+			message: `${policyYear}년 보수 기준은 아직 자동 계산할 만큼 확인되지 않아 이 달 급여는 계산하지 않아요. 지급 기관의 명세로 확인해 주세요.`
 		};
 		const verified = bundles.filter((bundle) => getRuleLifecycleState(bundle) === "VERIFIED");
 		const openEnded = verified.some((bundle) => bundle.effectiveUntil === null);

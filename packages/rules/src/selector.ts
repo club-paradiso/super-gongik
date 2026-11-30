@@ -6,6 +6,7 @@ import {
 
 import {
   getRuleLifecycleState,
+  isAutoCalculable,
   type RuleBundle,
   type RuleDomain,
 } from "./schema";
@@ -19,7 +20,15 @@ export type RuleSelection<TBundle extends RuleBundle> =
       warnings: string[];
     }
   | {
-      status: "UNSUPPORTED_NO_APPLICABLE_RULE" | "UNSUPPORTED_AMBIGUOUS_RULES";
+      status:
+        | "UNSUPPORTED_NO_APPLICABLE_RULE"
+        | "UNSUPPORTED_AMBIGUOUS_RULES"
+        /**
+         * Exactly one rule covers the date, but its status forbids automatic
+         * calculation (e.g. DO_NOT_AUTOCALCULATE for figures recorded from a
+         * budget document). Its values are never used (LIB-POL-01).
+         */
+        | "UNSUPPORTED_NOT_AUTOCALCULABLE";
       domain: RuleDomain;
       calculationDate: DateOnly;
       candidateRuleVersions: string[];
@@ -67,11 +76,24 @@ export function selectRuleByDate<TBundle extends RuleBundle>(
     };
   }
 
+  const rule = applicable[0];
+  if (!isAutoCalculable(rule)) {
+    return {
+      status: "UNSUPPORTED_NOT_AUTOCALCULABLE",
+      domain,
+      calculationDate,
+      candidateRuleVersions: [rule.version],
+      warnings: [
+        `${calculationDate}에 해당하는 규칙(${rule.version})은 자동 계산하지 않도록 표시되어 있어 계산하지 않았습니다.`,
+      ],
+    };
+  }
+
   return {
     status: "SUPPORTED",
     domain,
     calculationDate,
-    rule: applicable[0],
+    rule,
     warnings: [],
   };
 }
