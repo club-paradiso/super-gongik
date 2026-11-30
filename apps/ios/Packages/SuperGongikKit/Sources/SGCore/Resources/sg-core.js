@@ -8335,6 +8335,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		current: "super-gongik:data:v2",
 		previous: "super-gongik:data:v2:previous",
 		preRestore: "super-gongik:data:v2:pre-restore",
+		/**
+		* The restore point before the latest one (02-B, SG-DATA-05). Retention is
+		* explicit: the newest two restore points; a full wipe removes both.
+		*/
+		preRestoreOlder: "super-gongik:data:v2:pre-restore:older",
 		quarantinePrefix: "super-gongik:quarantine:"
 	};
 	var StorageWriteError = class extends Error {
@@ -8516,7 +8521,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			async preserveBeforeRestore() {
 				const existing = await storage.getItem(STORAGE_KEYS.current);
 				if (existing === null || !isReadable(existing)) return false;
+				const point = await storage.getItem(STORAGE_KEYS.preRestore);
+				if (point !== null && point !== existing && isReadable(point)) await storage.setItem(STORAGE_KEYS.preRestoreOlder, point).catch(() => void 0);
 				await storage.setItem(STORAGE_KEYS.preRestore, existing);
+				if (await storage.getItem(STORAGE_KEYS.preRestore) !== existing) throw new StorageWriteError("복원 전 안전 사본을 다시 읽어 확인하지 못했어요.", null);
 				return true;
 			},
 			readRaw(key) {
@@ -8526,6 +8534,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const known = [
 					STORAGE_KEYS.previous,
 					STORAGE_KEYS.preRestore,
+					STORAGE_KEYS.preRestoreOlder,
 					LEGACY_KEYS.profile,
 					LEGACY_KEYS.deviceId
 				];
@@ -9352,7 +9361,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					deviceId: base.deviceId
 				});
 				if (!execution.ok) return execution;
-				if (request.mode === "REPLACE") try {
+				try {
 					await options.repository.preserveBeforeRestore();
 				} catch {
 					return {
@@ -9393,6 +9402,45 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 			});
 		}
+		/**
+		* The document kept before the latest restore, if it is readable. The
+		* restore point is never partially restored: unreadable means none.
+		*/
+		async function lastRestorePoint() {
+			let raw;
+			try {
+				raw = await options.repository.readRaw(STORAGE_KEYS.preRestore);
+			} catch {
+				return null;
+			}
+			if (raw === null) return null;
+			const decoded = decodeUserDataText(raw);
+			if (decoded.kind !== "OK") return null;
+			return {
+				data: decoded.data,
+				savedAt: decoded.data.savedAt,
+				summary: summarizeUserData(decoded.data, decoded.data.savedAt ?? "")
+			};
+		}
+		/**
+		* Put back the document from before the latest restore, as a confirmed
+		* REPLACE. The current state becomes the new restore point first, so this
+		* can itself be undone. `expectedDocumentRevision` is the revision the user
+		* saw when choosing to undo.
+		*/
+		async function undoLastRestore(expectedDocumentRevision) {
+			const point = await lastRestorePoint();
+			if (!point) return {
+				ok: false,
+				code: "NO_RESTORE_POINT",
+				message: "되돌릴 복원 전 상태가 이 기기에 없어요. 아무것도 바꾸지 않았어요."
+			};
+			return restore(point.data, {
+				mode: "REPLACE",
+				expectedDocumentRevision,
+				confirmDestructive: true
+			});
+		}
 		/** Delete all records, then every auxiliary copy kept for recovery. */
 		async function wipeAll() {
 			const result = await run(deleteAllData);
@@ -9421,6 +9469,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			refresh,
 			run,
 			restore,
+			lastRestorePoint,
+			undoLastRestore,
 			preserveBeforeRestore: () => options.repository.preserveBeforeRestore(),
 			readRaw: (key) => options.repository.readRaw(key),
 			dismissNotice() {
@@ -10726,6 +10776,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			case "STORAGE_WRITE_FAILED": return "기기에 저장하지 못했어요.";
 			case "PRESERVE_FAILED": return "안전 사본을 만들지 못해 멈췄어요.";
 			case "STALE_PREVIEW": return "다시 확인이 필요해요.";
+			case "NO_RESTORE_POINT": return "되돌릴 상태가 없어요.";
 			default: return "복원하지 않았어요.";
 		}
 	}

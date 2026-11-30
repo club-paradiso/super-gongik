@@ -23,6 +23,7 @@ import {
   leaveLedgerToCsv,
 } from "@super-gongik/domain";
 
+import { RestorePointControls } from "@/components/restore-point";
 import { Button } from "@/components/ui/button";
 import { downloadTextFile } from "@/lib/download";
 import {
@@ -310,9 +311,9 @@ export function BackupPanel({
       effectiveMode === "MERGE"
         ? changed === 0
           ? "합칠 내용이 없었어요. 이 기기의 기록이 백업과 같아요."
-          : `합치기 완료: 기록 ${changed}건이 바뀌었어요. 이 기기의 기록은 지우지 않았어요.`
+          : `합치기 완료: 기록 ${changed}건이 바뀌었어요. 이 기기의 기록은 지우지 않았어요. 아래에서 합치기 전으로 되돌릴 수 있어요.`
         : hasCurrentData
-          ? "백업으로 덮어썼어요. 복원 직전 데이터는 이 기기에 한 벌 보관했어요."
+          ? "백업으로 덮어썼어요. 아래 '복원 전으로 되돌리기'로 덮어쓰기 직전 상태를 되찾을 수 있어요."
           : "백업으로 시작했어요.",
     );
     reset();
@@ -410,6 +411,10 @@ export function BackupPanel({
           {message}
         </p>
       ) : null}
+      <RestorePointControls
+        documentRevision={data.documentRevision}
+        store={store}
+      />
 
       {pending && plans && plan ? (
         <div className="backup-preview" role="group" aria-label="복원 미리보기">

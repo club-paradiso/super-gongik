@@ -85,6 +85,8 @@ export function restoreErrorTitle(code: RestoreFailureCode): string {
       return "안전 사본을 만들지 못해 멈췄어요.";
     case "STALE_PREVIEW":
       return "다시 확인이 필요해요.";
+    case "NO_RESTORE_POINT":
+      return "되돌릴 상태가 없어요.";
     default:
       return "복원하지 않았어요.";
   }

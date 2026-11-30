@@ -16,7 +16,13 @@ import {
   type RestoreMode,
 } from "./restore";
 import type { MergeOptions } from "./merge";
-import { createEmptyUserData, type UserData } from "./schema";
+import { summarizeUserData, type BackupSummary } from "./backup";
+import {
+  createEmptyUserData,
+  decodeUserDataText,
+  type UserData,
+} from "./schema";
+import { STORAGE_KEYS } from "./repository";
 
 export type LoadNotice = Exclude<LoadOutcome, { kind: "EMPTY" | "LOADED" }>;
 
@@ -339,7 +345,9 @@ export function createUserDataStore(options: {
       });
       if (!execution.ok) return execution;
 
-      if (request.mode === "REPLACE") {
+      // Every restore, MERGE included, keeps a verified restore point first,
+      // so one action can bring back what was there (02-B, SG-DATA-05).
+      {
         try {
           await options.repository.preserveBeforeRestore();
         } catch {
@@ -380,6 +388,52 @@ export function createUserDataStore(options: {
     });
   }
 
+  /**
+   * The document kept before the latest restore, if it is readable. The
+   * restore point is never partially restored: unreadable means none.
+   */
+  async function lastRestorePoint(): Promise<RestorePoint | null> {
+    let raw: string | null;
+    try {
+      raw = await options.repository.readRaw(STORAGE_KEYS.preRestore);
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
+    const decoded = decodeUserDataText(raw);
+    if (decoded.kind !== "OK") return null;
+    return {
+      data: decoded.data,
+      savedAt: decoded.data.savedAt,
+      summary: summarizeUserData(decoded.data, decoded.data.savedAt ?? ""),
+    };
+  }
+
+  /**
+   * Put back the document from before the latest restore, as a confirmed
+   * REPLACE. The current state becomes the new restore point first, so this
+   * can itself be undone. `expectedDocumentRevision` is the revision the user
+   * saw when choosing to undo.
+   */
+  async function undoLastRestore(
+    expectedDocumentRevision: number,
+  ): Promise<RestoreExecution> {
+    const point = await lastRestorePoint();
+    if (!point) {
+      return {
+        ok: false,
+        code: "NO_RESTORE_POINT",
+        message:
+          "되돌릴 복원 전 상태가 이 기기에 없어요. 아무것도 바꾸지 않았어요.",
+      };
+    }
+    return restore(point.data, {
+      mode: "REPLACE",
+      expectedDocumentRevision,
+      confirmDestructive: true,
+    });
+  }
+
   /** Delete all records, then every auxiliary copy kept for recovery. */
   async function wipeAll(): Promise<RunResult<undefined>> {
     const result = await run(deleteAllData);
@@ -412,6 +466,8 @@ export function createUserDataStore(options: {
     refresh,
     run,
     restore,
+    lastRestorePoint,
+    undoLastRestore,
     preserveBeforeRestore: () => options.repository.preserveBeforeRestore(),
     readRaw: (key: string) => options.repository.readRaw(key),
     dismissNotice() {
@@ -421,3 +477,10 @@ export function createUserDataStore(options: {
 }
 
 export type UserDataStore = ReturnType<typeof createUserDataStore>;
+
+/** What a restore would bring back (`lastRestorePoint`). */
+export type RestorePoint = {
+  data: UserData;
+  savedAt: string | null;
+  summary: BackupSummary;
+};

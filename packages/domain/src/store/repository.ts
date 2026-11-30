@@ -47,6 +47,11 @@ export const STORAGE_KEYS = {
   current: "super-gongik:data:v2",
   previous: "super-gongik:data:v2:previous",
   preRestore: "super-gongik:data:v2:pre-restore",
+  /**
+   * The restore point before the latest one (02-B, SG-DATA-05). Retention is
+   * explicit: the newest two restore points; a full wipe removes both.
+   */
+  preRestoreOlder: "super-gongik:data:v2:pre-restore:older",
   quarantinePrefix: "super-gongik:quarantine:",
 } as const;
 
@@ -118,7 +123,12 @@ export type UserDataRepository = {
   load(): Promise<LoadOutcome>;
   /** Validates, keeps the previous generation, then replaces the document. */
   save(data: UserData, options?: SaveOptions): Promise<void>;
-  /** Keep a copy of the current document before a destructive restore. */
+  /**
+   * Keep a verified copy of the current document before a restore: the
+   * previous restore point moves to `preRestoreOlder`, the copy is written
+   * and read back. Throws when the copy cannot be confirmed. Resolves false
+   * when there is no readable document to keep.
+   */
   preserveBeforeRestore(): Promise<boolean>;
   readRaw(key: string): Promise<string | null>;
   /**
@@ -362,8 +372,22 @@ export function createUserDataRepository(
 
     async preserveBeforeRestore() {
       const existing = await storage.getItem(STORAGE_KEYS.current);
+      // Unreadable bytes are kept by quarantine on the next save instead.
       if (existing === null || !isReadable(existing)) return false;
+      const point = await storage.getItem(STORAGE_KEYS.preRestore);
+      if (point !== null && point !== existing && isReadable(point)) {
+        // Best effort: losing the older point never blocks keeping the newest.
+        await storage
+          .setItem(STORAGE_KEYS.preRestoreOlder, point)
+          .catch(() => undefined);
+      }
       await storage.setItem(STORAGE_KEYS.preRestore, existing);
+      if ((await storage.getItem(STORAGE_KEYS.preRestore)) !== existing) {
+        throw new StorageWriteError(
+          "복원 전 안전 사본을 다시 읽어 확인하지 못했어요.",
+          null,
+        );
+      }
       return true;
     },
 
@@ -375,6 +399,7 @@ export function createUserDataRepository(
       const known = [
         STORAGE_KEYS.previous,
         STORAGE_KEYS.preRestore,
+        STORAGE_KEYS.preRestoreOlder,
         LEGACY_KEYS.profile,
         LEGACY_KEYS.deviceId,
       ];
