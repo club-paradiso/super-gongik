@@ -168,6 +168,8 @@ const PURE = {
     };
   },
   calculateExpectedDischargeDate: domain.calculateExpectedDischargeDate,
+  /** Suggestion plus SG-CALC-01 month-end certainty and note (onboarding). */
+  assessExpectedDischargeDate: domain.assessExpectedDischargeDate,
   /** Choices and labels the profile form needs (web profile tab). */
   profileOptions: () => ({
     residenceRegions: RESIDENCE_REGIONS,

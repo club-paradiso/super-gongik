@@ -791,6 +791,23 @@ const eventForm: FixtureSuite = {
       "calculateExpectedDischargeDate",
       "2026-05-31",
     ),
+    // SG-CALC-01: the same suggestion with its month-end certainty, so web,
+    // JavaScriptCore and Swift show the same confirmation note.
+    call(
+      "discharge assessment, standard",
+      "assessExpectedDischargeDate",
+      "2026-05-29",
+    ),
+    call(
+      "discharge assessment, month end (Feb)",
+      "assessExpectedDischargeDate",
+      "2026-05-31",
+    ),
+    call(
+      "discharge assessment, month end (30-day month)",
+      "assessExpectedDischargeDate",
+      "2026-07-31",
+    ),
   ],
 };
 

@@ -6750,6 +6750,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!Number.isInteger(serviceMonths) || serviceMonths <= 0) throw new RangeError("Service months must be a positive integer.");
 		return addDays(addCalendarMonths(callUpDate, serviceMonths), -1);
 	}
+	function assessExpectedDischargeDate(callUpDate, serviceMonths = 21) {
+		const suggested = calculateExpectedDischargeDate(callUpDate, serviceMonths);
+		const endOfPeriodMonth = addCalendarMonths(callUpDate, serviceMonths);
+		const callUpDay = Number(callUpDate.slice(8, 10));
+		if (Number(endOfPeriodMonth.slice(8, 10)) === callUpDay) return {
+			suggested,
+			certainty: "STANDARD",
+			alternative: null,
+			note: null
+		};
+		const alternative = endOfPeriodMonth;
+		return {
+			suggested,
+			certainty: "MONTH_END_UNVERIFIED",
+			alternative,
+			note: `끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 ${suggested} 또는 ${alternative}일 수 있어요. 복무기관이나 병무청에서 받은 날짜로 확인해 주세요.`
+		};
+	}
 	function buildServiceProfile(input, metadata) {
 		return {
 			...serviceProfileInputSchema.parse(input),
@@ -21308,6 +21326,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 		},
 		calculateExpectedDischargeDate,
+		/** Suggestion plus SG-CALC-01 month-end certainty and note (onboarding). */
+		assessExpectedDischargeDate,
 		/** Choices and labels the profile form needs (web profile tab). */
 		profileOptions: () => ({
 			residenceRegions: RESIDENCE_REGIONS,
