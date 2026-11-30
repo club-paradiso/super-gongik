@@ -96,6 +96,8 @@ export function CalendarTab({
   );
   const [undo, setUndo] = useState<ServiceEvent | null>(null);
   const [message, setMessage] = useState("");
+  // A failed write is shown as an error, never in the success style.
+  const [error, setError] = useState("");
 
   const liveEvents = projection.liveEvents;
   const deletedEvents = useMemo(
@@ -127,6 +129,7 @@ export function CalendarTab({
     setMessage(
       editor.mode === "edit" ? "기록을 수정했어요." : "기록을 저장했어요.",
     );
+    setError("");
     setUndo(null);
     if (editor.mode === "create" || editor.mode === "edit") {
       const saved = result.value as ServiceEvent;
@@ -145,6 +148,10 @@ export function CalendarTab({
       // refused if it changed again meanwhile (SG-DATA-04).
       setUndo(result.value);
       setMessage("");
+      setError("");
+    } else {
+      // Never a silent no-op: say why the record is still there.
+      setError(result.errors[0]?.message ?? "지우지 못했어요.");
     }
   }
 
@@ -153,10 +160,9 @@ export function CalendarTab({
       restoreServiceEvent(current, event.id, context, versionOf(event)),
     );
     setUndo(null);
-    setMessage(
-      result.ok
-        ? "기록을 되돌렸어요."
-        : (result.errors[0]?.message ?? "되돌리지 못했어요."),
+    setMessage(result.ok ? "기록을 되돌렸어요." : "");
+    setError(
+      result.ok ? "" : (result.errors[0]?.message ?? "되돌리지 못했어요."),
     );
   }
 
@@ -213,6 +219,11 @@ export function CalendarTab({
         </Button>
       </div>
 
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {undo ? (
         <div className="undo-bar" role="status">
           <span>{eventLabel(undo)} 기록을 삭제했어요.</span>

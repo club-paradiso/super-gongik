@@ -10,7 +10,7 @@ import type {
   RejectReason,
   SyncCollection,
 } from "../store/sync-contract";
-import { planPush } from "./push-plan";
+import { DEFAULT_PUSH_BATCH_BYTES, planPush, pushBatches } from "./push-plan";
 import {
   incomingDocument,
   localRecords,
@@ -23,7 +23,11 @@ import {
   type SyncRecord,
   type ValidRow,
 } from "./remote";
-import { newSyncState, type SyncStateStore } from "./state";
+import {
+  newSyncState,
+  type DocumentOwnerStore,
+  type SyncStateStore,
+} from "./state";
 import {
   SyncTransportError,
   type CloudBackupInfo,
@@ -164,6 +168,12 @@ export type PreviewEvidence = {
 
 export type EnableResult =
   | { kind: "ENABLED"; status: SyncStatus }
+  /**
+   * The local records were synced with another account. Nothing was
+   * uploaded; enabling needs `{ otherAccountData: true }` after the user was
+   * told (SG-PRIV-04).
+   */
+  | { kind: "CONFIRMATION_REQUIRED" }
   /** The preview no longer describes what enabling would do. Nothing changed. */
   | { kind: "STALE_PREVIEW"; reason: "ACCOUNT" | "LOCAL" | "REMOTE" }
   | { kind: "NOT_READY" };
@@ -186,6 +196,12 @@ export type EnablePreview =
       uploads: number;
       conflicts: number;
       counts: Partial<Record<SyncCollection, OutcomeCounts>>;
+      /**
+       * Whose records are on this device: never synced (`NONE`), last synced
+       * with this account, or with another account that signed in here
+       * before. `OTHER_ACCOUNT` must be confirmed before enabling.
+       */
+      localOwner: "NONE" | "THIS_ACCOUNT" | "OTHER_ACCOUNT";
     }
   | { kind: "PROFILE_MISMATCH"; account: RemoteAccount; remoteRecords: number }
   | { kind: "REMOTE_INVALID"; issues: RemoteIssue[]; newerSchema: boolean };
@@ -200,9 +216,21 @@ export type SyncEngineOptions = {
   now?: () => Date;
   /** Cross-tab lock for sync runs (separate from the data write lock). */
   lock?: WriteLock;
+  /**
+   * Device-level record of the account the local data was last synced with
+   * (SG-PRIV-04). Without it, every local record counts as never synced.
+   */
+  documentOwner?: DocumentOwnerStore;
   diagnostics?: (event: SyncDiagnostic) => void;
   pageSize?: number;
   pushBatchSize?: number;
+  /**
+   * Upper bound on the payload JSON (UTF-8 bytes) of one push request. The
+   * server refuses requests above 8 MiB (`SGQ04`, see
+   * `supabase/migrations/*_sync_quotas.sql`); the default stays well below
+   * it so the app itself never hits that limit.
+   */
+  pushBatchBytes?: number;
   maxRounds?: number;
 };
 
@@ -317,6 +345,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
   const now = options.now ?? (() => new Date());
   const pageSize = options.pageSize ?? 500;
   const pushBatchSize = options.pushBatchSize ?? 200;
+  const pushBatchBytes = options.pushBatchBytes ?? DEFAULT_PUSH_BATCH_BYTES;
   const maxRounds = options.maxRounds ?? 3;
   const listeners = new Set<() => void>();
   let status: SyncStatus = {
@@ -596,8 +625,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
         const recordByKey = new Map(
           localRecords(data).map((item) => [item.key, item]),
         );
-        for (let index = 0; index < items.length; index += pushBatchSize) {
-          const batch = items.slice(index, index + pushBatchSize);
+        for (const batch of pushBatches(items, pushBatchSize, pushBatchBytes)) {
           const response = await options.transport.push({
             generation: state.generation,
             deviceId: data.deviceId,
@@ -640,6 +668,10 @@ export function createSyncEngine(options: SyncEngineOptions) {
 
       state.lastSyncedAt = now().toISOString();
       await options.state.save(state);
+      // The local records are this account's (also for devices that were
+      // syncing before ownership was recorded). Best effort: a failure here
+      // must not fail a completed sync.
+      await options.documentOwner?.set(options.userId).catch(() => undefined);
       setStatus({
         phase: "IDLE",
         block: null,
@@ -835,6 +867,13 @@ export function createSyncEngine(options: SyncEngineOptions) {
     }).length;
     const localHas = hasUserData(local);
     const remoteHas = remoteRecords > 0;
+    const owner = (await options.documentOwner?.get()) ?? null;
+    const localOwner =
+      owner === null || !localHas
+        ? "NONE"
+        : owner === options.userId
+          ? "THIS_ACCOUNT"
+          : "OTHER_ACCOUNT";
     emit({
       kind: "enable-preview",
       reason: "preview",
@@ -872,6 +911,7 @@ export function createSyncEngine(options: SyncEngineOptions) {
       uploads,
       conflicts,
       counts,
+      localOwner,
     };
   }
 
@@ -915,9 +955,18 @@ export function createSyncEngine(options: SyncEngineOptions) {
      * the causal rules (conflicts are surfaced, never auto-picked) and
      * uploads what the cloud lacks.
      */
-    enable(preview: EnablePreview): Promise<EnableResult> {
+    enable(
+      preview: EnablePreview,
+      confirmations: { otherAccountData?: boolean } = {},
+    ): Promise<EnableResult> {
       return exclusive(async (): Promise<EnableResult> => {
         if (preview.kind !== "READY") return { kind: "NOT_READY" };
+        if (
+          preview.localOwner === "OTHER_ACCOUNT" &&
+          confirmations.otherAccountData !== true
+        ) {
+          return { kind: "CONFIRMATION_REQUIRED" };
+        }
         const evidence = preview.evidence;
         // Re-check, immediately before acting, everything the user saw.
         if (
@@ -928,6 +977,16 @@ export function createSyncEngine(options: SyncEngineOptions) {
         }
         const local = await latestData();
         if (local.documentRevision !== evidence.localRevision) {
+          return { kind: "STALE_PREVIEW", reason: "LOCAL" };
+        }
+        // Ownership must still be what the preview showed.
+        const owner = (await options.documentOwner?.get()) ?? null;
+        if (
+          preview.localOwner !== "OTHER_ACCOUNT" &&
+          owner !== null &&
+          owner !== options.userId &&
+          hasUserData(local)
+        ) {
           return { kind: "STALE_PREVIEW", reason: "LOCAL" };
         }
         const account = await options.transport.ensureAccount();
@@ -945,6 +1004,8 @@ export function createSyncEngine(options: SyncEngineOptions) {
             now: now().toISOString(),
           }),
         );
+        // From now on the local records are this account's.
+        await options.documentOwner?.set(options.userId);
         return { kind: "ENABLED", status: await runSync("enable") };
       });
     },

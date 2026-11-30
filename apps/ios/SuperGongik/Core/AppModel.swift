@@ -67,6 +67,14 @@ final class AppModel {
             self.runtime = runtime
             self.storage = storage
             let snapshot = try await runtime.open()
+            if snapshot.storageUnreadableAtOpen {
+                // Device storage could not be read: the core opened an
+                // empty, read-only document. Onboarding over it would look
+                // like a first launch to a user whose records are on disk.
+                AppLog.error("store opened without readable storage")
+                phase = .failed(ErrorCopy.storageUnreadable)
+                return
+            }
             taxonomy = try await runtime.pure("eventTaxonomy", [], as: EventTaxonomy.self)
             await publish(snapshot)
             #if DEBUG
@@ -193,10 +201,11 @@ final class AppModel {
     }
 
     /// Re-read the store after a write that did not go through `run`
-    /// (restore).
+    /// (restore, import, attendance, sync). On failure the screens keep the
+    /// last snapshot under the projection retry notice instead of showing
+    /// stale data next to "복원했어요" with no sign.
     func reloadAfterExternalWrite() async {
-        guard let runtime, let snapshot = try? await runtime.snapshot() else { return }
-        await publish(snapshot)
+        await refreshSnapshot()
     }
 
     func dismissNotice() async {
@@ -220,8 +229,12 @@ final class AppModel {
         }
     }
 
-    func readRaw(key: String) async -> String? {
-        try? await runtime?.readRaw(key: key)
+    /// A stored value as text, or nil when nothing is stored under `key`.
+    /// Throws when it could not be read, so "읽지 못한 원본 저장" can say so
+    /// instead of doing nothing.
+    func readRaw(key: String) async throws -> String? {
+        guard let runtime else { throw CoreError.javaScript("core not started") }
+        return try await runtime.readRaw(key: key)
     }
 
     // MARK: Pure helpers

@@ -5,7 +5,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { StoreSnapshot } from "@super-gongik/domain";
 
 import { WATCHED_STORAGE_KEY, getAppStore } from "@/lib/app-store";
-import { requestPersistentStorage } from "@/lib/browser-storage";
 
 const LOADING: StoreSnapshot = { phase: "LOADING" };
 
@@ -20,6 +19,8 @@ export function useAppData() {
     () => LOADING,
   );
 
+  // Persistent-storage requests moved to useStorageHealth (SG-DATA-03):
+  // once per page, only with data, never on every snapshot.
   useEffect(() => {
     const store = getAppStore();
     if (store.getSnapshot().phase === "LOADING") void store.load();
@@ -37,12 +38,6 @@ export function useAppData() {
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
-
-  useEffect(() => {
-    if (snapshot.phase === "READY" && snapshot.data.profile) {
-      void requestPersistentStorage();
-    }
-  }, [snapshot]);
 
   return { snapshot, store: getAppStore() };
 }

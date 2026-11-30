@@ -7177,6 +7177,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		documentRevision: number().int().nonnegative(),
 		savedAt: string().datetime({ offset: true }).nullable(),
 		deviceId: string().min(1),
+		/**
+		* The host installation this document was last written by (02-B,
+		* SG-SYNC-01), when the host can supply an id that is never copied to
+		* another device. A document opened by a different installation forks
+		* its writer lineage. Optional and additive.
+		*/
+		installationId: string().min(1).optional(),
 		profile: storedServiceProfileSchema.nullable(),
 		events: array(serviceEventSchema),
 		leaveAdjustments: array(leaveAdjustmentSchema),
@@ -7524,6 +7531,37 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			updatedAt: context.now,
 			deviceId: context.deviceId
 		}, ancestryAfter([a, b], context.deviceId));
+	}
+	/**
+	* Start a new writer lineage (OPERATION LIBERATION 02-B, SG-SYNC-02).
+	*
+	* `descendsFrom` treats a higher revision from the same device as proof of
+	* ancestry, which holds only while one writer owns that device id with a
+	* linear history. A REPLACE restore over existing data rewinds that history,
+	* so afterwards: the document writes as `deviceId` (fresh), and every
+	* mutable record is re-stamped as a version by that writer, descending from
+	* the restored version. A newer remote version of the same record is then
+	* neither ancestor nor descendant: an explicit conflict, never a silent
+	* revert in either direction. Payloads are unchanged. Immutable records
+	* (compensation snapshots, leave snapshots, imports) keep their stamps.
+	*/
+	function forkLineage(data, context) {
+		return {
+			...data,
+			deviceId: context.deviceId,
+			events: data.events.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			leaveAdjustments: data.leaveAdjustments.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			attendanceMonths: data.attendanceMonths.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			}))
+		};
 	}
 	/** Short content digest of a profile version (write metadata excluded). */
 	function profileDigest(profile) {
@@ -8357,6 +8395,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		current: "super-gongik:data:v2",
 		previous: "super-gongik:data:v2:previous",
 		preRestore: "super-gongik:data:v2:pre-restore",
+		/**
+		* The restore point before the latest one (02-B, SG-DATA-05). Retention is
+		* explicit: the newest two restore points; a full wipe removes both.
+		*/
+		preRestoreOlder: "super-gongik:data:v2:pre-restore:older",
 		quarantinePrefix: "super-gongik:quarantine:"
 	};
 	var StorageWriteError = class extends Error {
@@ -8538,7 +8581,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			async preserveBeforeRestore() {
 				const existing = await storage.getItem(STORAGE_KEYS.current);
 				if (existing === null || !isReadable(existing)) return false;
+				const point = await storage.getItem(STORAGE_KEYS.preRestore);
+				if (point !== null && point !== existing && isReadable(point)) await storage.setItem(STORAGE_KEYS.preRestoreOlder, point).catch(() => void 0);
 				await storage.setItem(STORAGE_KEYS.preRestore, existing);
+				if (await storage.getItem(STORAGE_KEYS.preRestore) !== existing) throw new StorageWriteError("복원 전 안전 사본을 다시 읽어 확인하지 못했어요.", null);
 				return true;
 			},
 			readRaw(key) {
@@ -8548,6 +8594,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				const known = [
 					STORAGE_KEYS.previous,
 					STORAGE_KEYS.preRestore,
+					STORAGE_KEYS.preRestoreOlder,
 					LEGACY_KEYS.profile,
 					LEGACY_KEYS.deviceId
 				];
@@ -9004,9 +9051,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	/** Replace everything with a backup, keeping this device's identity. */
 	function replaceUserData(current, incoming) {
+		const rest = { ...incoming };
+		delete rest.installationId;
 		return {
-			...incoming,
+			...rest,
 			deviceId: current.deviceId,
+			...current.installationId === void 0 ? {} : { installationId: current.installationId },
 			documentRevision: current.documentRevision,
 			savedAt: current.savedAt
 		};
@@ -9141,6 +9191,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 
 //#endregion
 //#region ../domain/src/store/controller.ts
+	function hasRecords(data) {
+		return data.profile !== null || data.events.length > 0 || data.leaveAdjustments.length > 0 || data.leaveSnapshots.length > 0 || data.imports.length > 0 || data.attendanceMonths.length > 0 || data.compensationSnapshots.length > 0;
+	}
 	const QUARANTINE_IN_PLACE_MESSAGE = "읽지 못한 저장본을 따로 보관할 공간이 없어, 그 원본을 지키려고 수정을 막았어요. 원본은 그대로 있어요. 기기 저장 공간을 확보한 뒤 새로고침해 주세요.";
 	function createUserDataStore(options) {
 		const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -9164,6 +9217,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		async function persist(data) {
 			const next = {
 				...data,
+				...options.installationId ? { installationId: options.installationId } : {},
 				documentRevision: data.documentRevision + 1,
 				savedAt: now().toISOString()
 			};
@@ -9204,7 +9258,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					});
 					return;
 				}
-				if (outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
+				const cloned = options.installationId !== void 0 && data.installationId !== void 0 && data.installationId !== options.installationId && hasRecords(data);
+				if (cloned) data = {
+					...data,
+					deviceId: options.createId()
+				};
+				if (cloned || outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
 					data = await persist(data);
 				} catch (error) {
 					lastError = error instanceof Error ? error.message : String(error);
@@ -9380,7 +9439,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					deviceId: base.deviceId
 				});
 				if (!execution.ok) return execution;
-				if (request.mode === "REPLACE") try {
+				const restored = request.mode === "REPLACE" && hasRecords(base) ? forkLineage(execution.data, {
+					now: now().toISOString(),
+					deviceId: options.createId()
+				}) : execution.data;
+				try {
 					await options.repository.preserveBeforeRestore();
 				} catch {
 					return {
@@ -9390,7 +9453,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					};
 				}
 				try {
-					const saved = await persist(execution.data);
+					const saved = await persist(restored);
 					publish({
 						...snapshot,
 						data: saved,
@@ -9421,6 +9484,45 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 			});
 		}
+		/**
+		* The document kept before the latest restore, if it is readable. The
+		* restore point is never partially restored: unreadable means none.
+		*/
+		async function lastRestorePoint() {
+			let raw;
+			try {
+				raw = await options.repository.readRaw(STORAGE_KEYS.preRestore);
+			} catch {
+				return null;
+			}
+			if (raw === null) return null;
+			const decoded = decodeUserDataText(raw);
+			if (decoded.kind !== "OK") return null;
+			return {
+				data: decoded.data,
+				savedAt: decoded.data.savedAt,
+				summary: summarizeUserData(decoded.data, decoded.data.savedAt ?? "")
+			};
+		}
+		/**
+		* Put back the document from before the latest restore, as a confirmed
+		* REPLACE. The current state becomes the new restore point first, so this
+		* can itself be undone. `expectedDocumentRevision` is the revision the user
+		* saw when choosing to undo.
+		*/
+		async function undoLastRestore(expectedDocumentRevision) {
+			const point = await lastRestorePoint();
+			if (!point) return {
+				ok: false,
+				code: "NO_RESTORE_POINT",
+				message: "되돌릴 복원 전 상태가 이 기기에 없어요. 아무것도 바꾸지 않았어요."
+			};
+			return restore(point.data, {
+				mode: "REPLACE",
+				expectedDocumentRevision,
+				confirmDestructive: true
+			});
+		}
 		/** Delete all records, then every auxiliary copy kept for recovery. */
 		async function wipeAll() {
 			const result = await run(deleteAllData);
@@ -9449,6 +9551,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			refresh,
 			run,
 			restore,
+			lastRestorePoint,
+			undoLastRestore,
 			preserveBeforeRestore: () => options.repository.preserveBeforeRestore(),
 			readRaw: (key) => options.repository.readRaw(key),
 			dismissNotice() {
@@ -9844,6 +9948,44 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		}
 	}
+	/** Default byte budget of one push request (half the server's 8 MiB limit). */
+	const DEFAULT_PUSH_BATCH_BYTES = 4194304;
+	/** UTF-8 length of a string, without TextEncoder (absent in JavaScriptCore). */
+	function utf8Length(text) {
+		let bytes = 0;
+		for (let index = 0; index < text.length; index += 1) {
+			const unit = text.charCodeAt(index);
+			if (unit < 128) bytes += 1;
+			else if (unit < 2048) bytes += 2;
+			else if (unit >= 55296 && unit <= 56319 && index + 1 < text.length) {
+				bytes += 4;
+				index += 1;
+			} else bytes += 3;
+		}
+		return bytes;
+	}
+	/**
+	* Split push items into requests of at most `maxItems` items and, where
+	* possible, `maxBytes` of payload JSON. Order is kept; an item larger than
+	* `maxBytes` on its own goes alone (the server decides on it).
+	*/
+	function pushBatches(items, maxItems, maxBytes) {
+		const batches = [];
+		let current = [];
+		let currentBytes = 0;
+		for (const item of items) {
+			const bytes = utf8Length(JSON.stringify(item.payload));
+			if (current.length > 0 && (current.length >= maxItems || currentBytes + bytes > maxBytes)) {
+				batches.push(current);
+				current = [];
+				currentBytes = 0;
+			}
+			current.push(item);
+			currentBytes += bytes;
+		}
+		if (current.length > 0) batches.push(current);
+		return batches;
+	}
 
 //#endregion
 //#region ../domain/src/sync/state.ts
@@ -9930,14 +10072,34 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 	}
+	/**
+	* Which account the local document was last synced with (OPERATION
+	* LIBERATION 02-B, SG-PRIV-04). Device-level, next to the per-account
+	* checkpoints and never inside the document or a backup. A wipe of the
+	* device's data removes it (it starts with the app key prefix).
+	*/
+	const DOCUMENT_OWNER_KEY = "super-gongik:sync-owner:v1";
+	function createDocumentOwnerStore(storage) {
+		return {
+			async get() {
+				const value = await storage.getItem(DOCUMENT_OWNER_KEY);
+				return value && value.length > 0 ? value : null;
+			},
+			async set(userId) {
+				await storage.setItem(DOCUMENT_OWNER_KEY, userId);
+			}
+		};
+	}
 
 //#endregion
 //#region ../domain/src/sync/transport.ts
 	var SyncTransportError = class extends Error {
 		category;
-		constructor(category, message = category) {
+		code;
+		constructor(category, message = category, code = null) {
 			super(message);
 			this.category = category;
+			this.code = code;
 			this.name = "SyncTransportError";
 		}
 	};
@@ -10021,6 +10183,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const now = options.now ?? (() => /* @__PURE__ */ new Date());
 		const pageSize = options.pageSize ?? 500;
 		const pushBatchSize = options.pushBatchSize ?? 200;
+		const pushBatchBytes = options.pushBatchBytes ?? 4194304;
 		const maxRounds = options.maxRounds ?? 3;
 		const listeners = /* @__PURE__ */ new Set();
 		let status = {
@@ -10214,8 +10377,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					forced = /* @__PURE__ */ new Set();
 					let stale = false;
 					const recordByKey = new Map(localRecords(data).map((item) => [item.key, item]));
-					for (let index = 0; index < items.length; index += pushBatchSize) {
-						const batch = items.slice(index, index + pushBatchSize);
+					for (const batch of pushBatches(items, pushBatchSize, pushBatchBytes)) {
 						const response = await options.transport.push({
 							generation: state.generation,
 							deviceId: data.deviceId,
@@ -10246,6 +10408,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 				state.lastSyncedAt = now().toISOString();
 				await options.state.save(state);
+				await options.documentOwner?.set(options.userId).catch(() => void 0);
 				setStatus({
 					phase: "IDLE",
 					block: null,
@@ -10385,6 +10548,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}).length;
 			const localHas = hasUserData(local);
 			const remoteHas = remoteRecords > 0;
+			const owner = await options.documentOwner?.get() ?? null;
+			const localOwner = owner === null || !localHas ? "NONE" : owner === options.userId ? "THIS_ACCOUNT" : "OTHER_ACCOUNT";
 			emit({
 				kind: "enable-preview",
 				reason: "preview",
@@ -10414,7 +10579,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				downloads,
 				uploads,
 				conflicts,
-				counts
+				counts,
+				localOwner
 			};
 		}
 		return {
@@ -10450,15 +10616,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* the causal rules (conflicts are surfaced, never auto-picked) and
 			* uploads what the cloud lacks.
 			*/
-			enable(preview) {
+			enable(preview, confirmations = {}) {
 				return exclusive(async () => {
 					if (preview.kind !== "READY") return { kind: "NOT_READY" };
+					if (preview.localOwner === "OTHER_ACCOUNT" && confirmations.otherAccountData !== true) return { kind: "CONFIRMATION_REQUIRED" };
 					const evidence = preview.evidence;
 					if (evidence.userId !== options.userId || evidence.sessionId !== sessionId) return {
 						kind: "STALE_PREVIEW",
 						reason: "ACCOUNT"
 					};
-					if ((await latestData()).documentRevision !== evidence.localRevision) return {
+					const local = await latestData();
+					if (local.documentRevision !== evidence.localRevision) return {
+						kind: "STALE_PREVIEW",
+						reason: "LOCAL"
+					};
+					const owner = await options.documentOwner?.get() ?? null;
+					if (preview.localOwner !== "OTHER_ACCOUNT" && owner !== null && owner !== options.userId && hasUserData(local)) return {
 						kind: "STALE_PREVIEW",
 						reason: "LOCAL"
 					};
@@ -10472,6 +10645,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						generation: evidence.generation,
 						now: now().toISOString()
 					}));
+					await options.documentOwner?.set(options.userId);
 					return {
 						kind: "ENABLED",
 						status: await runSync("enable")
@@ -10754,6 +10928,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			case "STORAGE_WRITE_FAILED": return "기기에 저장하지 못했어요.";
 			case "PRESERVE_FAILED": return "안전 사본을 만들지 못해 멈췄어요.";
 			case "STALE_PREVIEW": return "다시 확인이 필요해요.";
+			case "NO_RESTORE_POINT": return "되돌릴 상태가 없어요.";
 			default: return "복원하지 않았어요.";
 		}
 	}
@@ -18256,12 +18431,73 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../../apps/web/src/lib/projections.ts
+/**
+	* Thin application glue: combine domain records with rule-supplied inputs.
+	* No policy lives here; every number comes from `@super-gongik/domain` or
+	* `@super-gongik/rules`.
+	*/
+	function buildLedgerForProfile(data, profile, today) {
+		return buildLeaveLedger({
+			credits: deriveAnnualLeaveCredits({
+				callUpDate: profile.callUpDate,
+				referenceDate: today
+			}),
+			events: data.events,
+			adjustments: data.leaveAdjustments,
+			snapshots: data.leaveSnapshots,
+			workdayMinutes: profile.workdayMinutes,
+			today
+		});
+	}
+	/**
+	* The compensation engine's record inputs for `month`, assembled from the
+	* stored document. Every screen (home, money, native) goes through here so
+	* the same records always yield the same evaluation: the month's own
+	* confirmation plus every confirmed month, because a prior month's
+	* confirmation (e.g. its holidays) can decide which dates an earlier
+	* ordinary sick-leave streak charged (SG-CALC-03).
+	*/
+	function compensationInputs(data, month) {
+		return {
+			events: data.events,
+			attendance: findAttendanceMonth(data.attendanceMonths, month),
+			attendanceMonths: data.attendanceMonths
+		};
+	}
+	/** Compensation for the calendar month containing `asOfDate`. */
+	function evaluateCompensation(data, profile, asOfDate) {
+		return evaluateMonthlyCompensation(profile, asOfDate, compensationInputs(data, yearMonthOf(asOfDate)));
+	}
+	function buildAppProjection(data, profile, today) {
+		const liveEvents = data.events.filter(isLive).sort((a, b) => a.startDate.localeCompare(b.startDate));
+		const todayEvents = liveEvents.filter((event) => compareDateOnly(event.startDate, today) <= 0 && compareDateOnly(today, event.endDate) <= 0);
+		const ledger = buildLedgerForProfile(data, profile, today);
+		return {
+			progress: calculateServiceProgress(profile, today),
+			ledger,
+			compensation: evaluateCompensation(data, profile, today),
+			workdays: deriveServiceWorkdays({
+				profile,
+				events: data.events,
+				attendanceMonths: data.attendanceMonths,
+				annualLeave: ledger.balance,
+				today
+			}),
+			liveEvents,
+			nextEvent: liveEvents.find((event) => compareDateOnly(event.startDate, today) > 0) ?? null,
+			todayEvents
+		};
+	}
+
+//#endregion
 //#region ../../apps/web/src/lib/money-model.ts
 /**
 	* The money screen's month evaluation, kept free of React so the native
 	* client shows the same figures. The selected month is evaluated on today
 	* for the current month, else on the 15th (any in-month date selects the
-	* same month-wide bundle).
+	* same month-wide bundle). Inputs come from the same assembly as the home
+	* projection, so the current month matches home exactly.
 	*/
 	function moneyAsOfDate(month, today) {
 		return month === yearMonthOf(today) ? today : `${month}-15`;
@@ -18270,11 +18506,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const asOfDate = moneyAsOfDate(month, today);
 		return {
 			asOfDate,
-			compensation: evaluateMonthlyCompensation(profile, asOfDate, {
-				events: data.events,
-				attendance: findAttendanceMonth(data.attendanceMonths, month),
-				attendanceMonths: data.attendanceMonths
-			}),
+			compensation: evaluateCompensation(data, profile, asOfDate),
 			schedule: derivePayBandSchedule(profile, asOfDate)
 		};
 	}
@@ -18331,9 +18563,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			labels: [
 				"연가",
 				"연차",
-				"반가",
-				"오전반가",
-				"오후반가",
 				"annualleave"
 			]
 		},
@@ -18444,52 +18673,148 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		}
 	];
+	/**
+	* Half-day annual-leave notations (after normalization, without 오전/오후).
+	* The domain records only annual leave in the HALF_DAY unit (반일연가 2회 =
+	* 연가 1일, split at 14:00), so every notation here is annual leave.
+	*/
+	const HALF_DAY_ANNUAL_CORES = /* @__PURE__ */ new Set([
+		"반가",
+		"반차",
+		"반일연가",
+		"연가반일",
+		"반일연차",
+		"연차반일"
+	]);
+	const HALF_DAY_MARKERS = [
+		"반일",
+		"반차",
+		"반가"
+	];
+	/** Width, case, whitespace (incl. NBSP / zero-width) and punctuation. */
 	function normalizeLabel(value) {
-		return value.normalize("NFKC").trim().toLowerCase().replace(/[\s_\-./()[\]{}:]+/g, "");
+		return value.normalize("NFKC").toLowerCase().replace(/[\s\u200b-\u200d\u2060\ufeff_\-./()[\]{}:,~\u00b7\u318d\u119e\u30fb\u2027]+/g, "");
 	}
+	const LABELS = EVENT_TYPE_SYNONYMS.flatMap((candidate) => candidate.labels.map((label) => ({
+		type: candidate.type,
+		label,
+		normalized: normalizeLabel(label)
+	})));
+	function exactLabel(normalized) {
+		return LABELS.find((label) => label.normalized === normalized) ?? null;
+	}
+	/** Levels whose rows may be pre-selected for commit without the user. */
+	const AUTO_SELECTABLE_CLASSIFICATIONS = [
+		"EXACT",
+		"NORMALIZED",
+		"HALF_DAY_RECOGNIZED"
+	];
+	function isAutoSelectableClassification(level) {
+		return AUTO_SELECTABLE_CLASSIFICATIONS.includes(level);
+	}
+	const CONFIDENCE = {
+		EXACT: 1,
+		NORMALIZED: 1,
+		HALF_DAY_RECOGNIZED: 1,
+		USER_CONFIRMED: 1,
+		AMBIGUOUS: .5,
+		CONFLICTING: .3,
+		UNKNOWN: .35
+	};
+	function result(level, eventType, options = {}) {
+		return {
+			eventType,
+			level,
+			confidence: CONFIDENCE[level],
+			warnings: options.warnings ?? [],
+			halfDayHint: options.halfDayHint ?? false,
+			halfDayPart: options.halfDayHint ? options.halfDayPart ?? null : null
+		};
+	}
+	const typeLabel = (type) => SERVICE_EVENT_TYPE_LABELS[type];
+	/**
+	* Classify an event-type cell. Only a known label (as written or after
+	* normalization) or a known half-day annual-leave notation is trusted.
+	* Anything else is at most a blocked proposal: short fragments such as
+	* `휴가`, `연`, `가`, `병` are never matched against longer labels.
+	*/
 	function classifyEventType(value) {
-		const source = typeof value === "string" ? normalizeLabel(value) : "";
-		if (!source) return {
-			eventType: null,
-			confidence: 0,
-			warnings: [{
+		const raw = typeof value === "string" ? value.trim() : "";
+		if (!raw) return {
+			...result("UNKNOWN", null, { warnings: [{
 				code: "MISSING_EVENT_TYPE",
 				message: "복무/휴가 종류가 비어 있습니다."
-			}],
-			halfDayHint: false,
-			halfDayPart: null
+			}] }),
+			confidence: 0
 		};
-		const halfDayPart = source.includes("오전") ? "AM" : source.includes("오후") ? "PM" : null;
-		const labels = EVENT_TYPE_SYNONYMS.flatMap((candidate) => candidate.labels.map((label) => ({
-			type: candidate.type,
-			normalized: normalizeLabel(label)
-		})));
-		const exact = labels.find((label) => source === label.normalized);
-		if (exact) return {
-			eventType: exact.type,
-			confidence: 1,
-			warnings: [],
-			halfDayHint: source.includes("반가"),
+		const source = normalizeLabel(raw);
+		const hasAm = source.includes("오전");
+		const hasPm = source.includes("오후");
+		const halfDayPart = hasAm && !hasPm ? "AM" : hasPm && !hasAm ? "PM" : null;
+		const core = source.replace(/오전|오후/g, "");
+		if (hasAm && hasPm) return result("CONFLICTING", null, { warnings: [{
+			code: "CONFLICTING_EVENT_TYPE",
+			message: `오전과 오후가 함께 적혀 있어요('${raw}'). 원문을 확인해 주세요.`
+		}] });
+		if (HALF_DAY_ANNUAL_CORES.has(core)) return result("HALF_DAY_RECOGNIZED", "ANNUAL_LEAVE", {
+			halfDayHint: true,
 			halfDayPart
-		};
-		const partial = labels.filter((label) => label.normalized.length >= 2 && (source.includes(label.normalized) || label.normalized.includes(source))).sort((a, b) => b.normalized.length - a.normalized.length || a.type.localeCompare(b.type))[0];
-		if (partial) return {
-			eventType: partial.type,
-			confidence: .86,
-			warnings: [],
-			halfDayHint: source.includes("반가"),
-			halfDayPart
-		};
-		return {
-			eventType: null,
-			confidence: .35,
+		});
+		if (core === "반일") return result("AMBIGUOUS", "ANNUAL_LEAVE", {
+			halfDayHint: true,
+			halfDayPart,
 			warnings: [{
-				code: "UNRECOGNIZED_EVENT_TYPE",
-				message: `복무/휴가 종류 '${String(value)}'를 자동 분류하지 못했습니다.`
-			}],
-			halfDayHint: false,
-			halfDayPart: null
-		};
+				code: "AMBIGUOUS_EVENT_TYPE",
+				message: "'반일'만 적혀 있어 어떤 휴가의 반일인지 알 수 없어요. 반일 연가가 맞는지 확인해 주세요."
+			}]
+		});
+		const marker = HALF_DAY_MARKERS.find((item) => core.includes(item));
+		if (marker) {
+			const rest = exactLabel(core.split(marker).join(""));
+			if (rest?.type === "ANNUAL_LEAVE") return result("HALF_DAY_RECOGNIZED", "ANNUAL_LEAVE", {
+				halfDayHint: true,
+				halfDayPart
+			});
+			if (rest) return halfDayWithoutUnit(rest.type);
+		}
+		if (core !== source) {
+			const label = exactLabel(core);
+			if (label?.type === "ANNUAL_LEAVE") return result("AMBIGUOUS", "ANNUAL_LEAVE", {
+				halfDayHint: true,
+				halfDayPart,
+				warnings: [{
+					code: "AMBIGUOUS_EVENT_TYPE",
+					message: "오전·오후 표시는 있지만 반일 표기가 없어요. 반일 연가가 맞는지 확인해 주세요."
+				}]
+			});
+			if (label) return halfDayWithoutUnit(label.type);
+		}
+		const exact = LABELS.find((label) => label.label === raw);
+		if (exact) return result("EXACT", exact.type);
+		const normalized = exactLabel(source);
+		if (normalized) return result("NORMALIZED", normalized.type);
+		const contained = LABELS.filter((label) => label.normalized.length >= 2 && source.includes(label.normalized));
+		const maximal = contained.filter((label) => !contained.some((other) => other.normalized.length > label.normalized.length && other.normalized.includes(label.normalized)));
+		const types = [...new Set(maximal.map((label) => label.type))];
+		if (types.length === 1) return result("AMBIGUOUS", types[0], { warnings: [{
+			code: "AMBIGUOUS_EVENT_TYPE",
+			message: `정확한 종류 표기가 아니에요('${raw}'). ${typeLabel(types[0])}일 수 있으니 확인한 뒤 선택해 주세요.`
+		}] });
+		if (types.length > 1) return result("CONFLICTING", null, { warnings: [{
+			code: "CONFLICTING_EVENT_TYPE",
+			message: `여러 종류가 함께 적혀 있어요(${types.map(typeLabel).join("·")}). 하나를 골라 주세요.`
+		}] });
+		return result("UNKNOWN", null, { warnings: [{
+			code: "UNRECOGNIZED_EVENT_TYPE",
+			message: `복무/휴가 종류 '${raw}'를 자동 분류하지 못했습니다.`
+		}] });
+	}
+	/** A half-day mark on a type the domain cannot record in half days. */
+	function halfDayWithoutUnit(type) {
+		return result("AMBIGUOUS", type, { warnings: [{
+			code: "AMBIGUOUS_HALF_DAY",
+			message: `${typeLabel(type)}에는 반일 단위가 없어요. 사용 시간을 분으로 입력하거나 종류를 확인해 주세요.`
+		}] });
 	}
 
 //#endregion
@@ -18502,6 +18827,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	function timingFor(candidate) {
 		if (candidate.warnings.some((warning) => warning.code === "MIXED_DAY_AND_TIME")) return { error: "일과 시간이 섞여 있어 나눠서 입력해야 해요." };
+		if (!candidate.halfDay && candidate.durationDays === null && candidate.durationMinutes === null && !(candidate.startTime && candidate.endTime) && candidate.warnings.some((warning) => warning.code === "AMBIGUOUS_HALF_DAY")) return { error: "반일 단위가 없는 종류예요. 사용 시간을 분으로 입력해 주세요." };
 		if (candidate.halfDay) return {
 			timing: {
 				kind: "HALF_DAY",
@@ -18966,16 +19292,87 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (value instanceof Date) return value.toISOString();
 		return String(value).trim();
 	}
+	const WEEKDAY_SUFFIX = /\s*\((?:[월화수목금토일]|[월화수목금토일]요일)\)\s*$/;
+	const TIME_SUFFIX = /^(.+?)(?:\s+|T)(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+	/**
+	* Read a date cell as a civil (calendar) date, without any time zone shift.
+	* Accepts `2026-03-05`, `2026.3.5`, `2026. 3. 5.`, `2026/03/05(목)`,
+	* `2026년 3월 5일`, `20260305` and those followed by a wall-clock time.
+	*/
+	function readDateCell(value) {
+		if (value instanceof Date) {
+			if (Number.isNaN(value.getTime())) return {
+				kind: "UNRECOGNIZED",
+				text: String(value)
+			};
+			return {
+				kind: "DATE",
+				date: `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`
+			};
+		}
+		const text = cellToString(value);
+		const source = text.normalize("NFKC").trim();
+		if (!source) return { kind: "EMPTY" };
+		if (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(source)) {
+			if (!/^\d{8}$/.test(source)) return {
+				kind: "BARE_NUMBER",
+				text
+			};
+		}
+		let civil = source.replace(WEEKDAY_SUFFIX, "");
+		const time = civil.match(TIME_SUFFIX);
+		if (time) {
+			const [hours, minutes, seconds] = [
+				time[2],
+				time[3],
+				time[4] ?? "0"
+			].map(Number);
+			if (hours > 23 || minutes > 59 || seconds > 59) return {
+				kind: "UNRECOGNIZED",
+				text
+			};
+			civil = time[1].replace(WEEKDAY_SUFFIX, "");
+		}
+		const parts = civil.match(/^(\d{4})(\d{2})(\d{2})$/) ?? civil.match(/^(\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])\s*(\d{1,2})\s*(?:일|\.)?$/);
+		if (!parts) return {
+			kind: "UNRECOGNIZED",
+			text
+		};
+		const date = validateDateParts(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+		return date ? {
+			kind: "DATE",
+			date
+		} : {
+			kind: "INVALID_CALENDAR_DATE",
+			text
+		};
+	}
 	function parseDateCell(value) {
-		if (value instanceof Date && !Number.isNaN(value.getTime())) return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
-		const source = cellToString(value).normalize("NFKC").trim();
-		if (!source) return null;
-		const civilDateSource = source.replace(/\s*\([월화수목금토일]\)\s*$/, "");
-		const compact = civilDateSource.match(/^(\d{4})(\d{2})(\d{2})$/);
-		if (compact) return validateDateParts(Number(compact[1]), Number(compact[2]), Number(compact[3]));
-		const delimited = civilDateSource.match(/^(\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])\s*(\d{1,2})\s*일?$/);
-		if (delimited) return validateDateParts(Number(delimited[1]), Number(delimited[2]), Number(delimited[3]));
-		return null;
+		const reading = readDateCell(value);
+		return reading.kind === "DATE" ? reading.date : null;
+	}
+	/** A warning for a date cell that could not be read, or null. */
+	function dateCellWarning(value) {
+		const reading = readDateCell(value);
+		switch (reading.kind) {
+			case "DATE": return null;
+			case "EMPTY": return {
+				code: "MISSING_DATE",
+				message: "날짜가 없습니다."
+			};
+			case "INVALID_CALENDAR_DATE": return {
+				code: "INVALID_DATE",
+				message: `달력에 없는 날짜예요: '${reading.text}'. 원본 파일의 날짜를 확인해 주세요.`
+			};
+			case "BARE_NUMBER": return {
+				code: "UNRECOGNIZED_DATE",
+				message: `날짜 칸에 숫자만 있어요('${reading.text}'). 엑셀 날짜 일련번호일 수 있지만 서식 없이 날짜로 추측하지 않아요. 엑셀에서 날짜 서식으로 바꾸거나 날짜를 직접 입력해 주세요.`
+			};
+			case "UNRECOGNIZED": return {
+				code: "UNRECOGNIZED_DATE",
+				message: `날짜 '${reading.text}'를 해석하지 못했습니다.`
+			};
+		}
 	}
 	function validateDateParts(year, month, day) {
 		const probe = new Date(Date.UTC(year, month - 1, day));
@@ -19085,12 +19482,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const warnings = [];
 		const rawDate = mappedValue(row, mappings, "date");
 		const date = parseDateCell(rawDate);
-		if (!date) warnings.push({
-			code: rawDate ? "UNRECOGNIZED_DATE" : "MISSING_DATE",
-			message: rawDate ? `날짜 '${cellToString(rawDate)}'를 해석하지 못했습니다.` : "날짜가 없습니다."
-		});
-		const classification = classifyEventType(mappedValue(row, mappings, "eventType"));
+		const dateWarning = dateCellWarning(rawDate);
+		if (dateWarning) warnings.push(dateWarning);
+		const rawEventType = mappedValue(row, mappings, "eventType");
+		const classification = classifyEventType(rawEventType);
 		warnings.push(...classification.warnings);
+		let classificationLevel = classification.level;
 		const durationHeader = findMappedHeader(mappings, "duration");
 		const rawDuration = mappedValue(row, mappings, "duration");
 		const quantity = parseQuantity(rawDuration, durationHeader);
@@ -19112,6 +19509,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않습니다. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`
 		});
 		const halfDayByFraction = durationDays === .5 && durationMinutes === null && classification.eventType === "ANNUAL_LEAVE";
+		if (classification.halfDayHint && !halfDayByFraction && (durationDays !== null || durationMinutes !== null)) {
+			classificationLevel = "CONFLICTING";
+			warnings.push({
+				code: "HALF_DAY_DURATION_CONFLICT",
+				message: `반일 표기('${cellToString(rawEventType)}')와 사용량('${cellToString(rawDuration)}')이 맞지 않아요. 어느 쪽이 맞는지 확인해 주세요.`
+			});
+		}
 		if (durationDays !== null && !Number.isInteger(durationDays) && !halfDayByFraction) warnings.push({
 			code: "AMBIGUOUS_DAY_FRACTION",
 			message: `${durationDays}일은 1일 근무시간 확인 없이 분 단위로 자동 변환하지 않습니다. 사용 분을 직접 확인해 주세요.`
@@ -19135,6 +19539,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return {
 			sourceRowIndex,
 			eventType: classification.eventType,
+			classification: classificationLevel,
+			sourceEventTypeLabel: cellToString(rawEventType) || null,
 			date,
 			allDay: !halfDay && (durationDays !== null && Number.isInteger(durationDays) || durationMinutes === null && !startTime && !endTime && !quantity.ambiguousNumber),
 			durationDays,
@@ -19155,6 +19561,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 //#region ../importer/src/preview.ts
 /** Rows carrying these warnings are never pre-selected for commit. */
 	const BLOCKING_WARNING_CODES = [
+		"AMBIGUOUS_EVENT_TYPE",
+		"CONFLICTING_EVENT_TYPE",
+		"HALF_DAY_DURATION_CONFLICT",
 		"AMBIGUOUS_HALF_DAY",
 		"AMBIGUOUS_DAY_FRACTION",
 		"AMBIGUOUS_NUMERIC_DURATION",
@@ -19230,7 +19639,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const candidate = normalizeEventRow(row, sourceRowIndex, mappings);
 			if (candidate.date && candidate.eventType) candidate.fingerprint = await fingerprintEventCandidate(candidate);
 			events.push(candidate);
-			if (!candidate.date || !candidate.eventType || candidate.confidence < .7 || candidate.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))) unresolvedRowIndexes.push(sourceRowIndex);
+			if (!candidate.date || !candidate.eventType || !isAutoSelectableClassification(candidate.classification) || candidate.confidence < .7 || candidate.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))) unresolvedRowIndexes.push(sourceRowIndex);
 		}
 		return {
 			batch,
@@ -19255,6 +19664,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		DUPLICATE_CONTENT: "같은 기록이 이미 있음",
 		CONFLICT: "기존 휴가와 겹침"
 	};
+	/** Warnings about the event type itself, answered once the user picks one. */
+	const TYPE_WARNING_CODES = [
+		"MISSING_EVENT_TYPE",
+		"UNRECOGNIZED_EVENT_TYPE",
+		"AMBIGUOUS_EVENT_TYPE",
+		"CONFLICTING_EVENT_TYPE"
+	];
 	/** Status of every candidate row against the records already stored. */
 	function rowStatuses(data, preview) {
 		const all = new Set(preview.events.map((event) => event.sourceRowIndex));
@@ -19271,11 +19687,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return statuses;
 	}
 	/**
-	* Rows selected by default: new, fully understood, with no undecidable
-	* overlap and no blocking warning. Anything else needs an explicit opt-in.
+	* Rows selected by default: new, fully understood (an exact, normalized or
+	* recognized half-day type), with no undecidable overlap and no blocking
+	* warning. Anything else needs an explicit opt-in.
 	*/
 	function defaultAcceptedRows(preview, statuses) {
-		return new Set(preview.events.filter((event) => event.date && event.eventType && statuses.get(event.sourceRowIndex)?.decision === "NEW" && !statuses.get(event.sourceRowIndex)?.message && !event.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))).map((event) => event.sourceRowIndex));
+		return new Set(preview.events.filter((event) => event.date && event.eventType && isAutoSelectableClassification(event.classification) && statuses.get(event.sourceRowIndex)?.decision === "NEW" && !statuses.get(event.sourceRowIndex)?.message && !event.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))).map((event) => event.sourceRowIndex));
 	}
 	/** Institution balance rows selected by default (confidence ≥ 0.7). */
 	function defaultAcceptedSnapshots(preview) {
@@ -19287,16 +19704,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const hasDurationOverride = Boolean(durationInput);
 		const durationMinutes = hasDurationOverride ? Number(durationInput) : candidate.durationMinutes;
 		const validDurationMinutes = durationMinutes !== null && durationMinutes !== void 0 && Number.isFinite(durationMinutes) && durationMinutes >= 0 ? durationMinutes : null;
+		const userType = override?.eventType || null;
+		let warnings = hasDurationOverride ? candidate.warnings.filter((warning) => !BLOCKING_WARNING_CODES.includes(warning.code)) : candidate.warnings;
+		if (userType) warnings = warnings.filter((warning) => !TYPE_WARNING_CODES.includes(warning.code));
 		const adjusted = {
 			...candidate,
 			date: override?.date ?? candidate.date,
 			eventType: override?.eventType === "" ? null : override?.eventType ?? candidate.eventType,
+			classification: userType ? "USER_CONFIRMED" : candidate.classification,
 			durationDays: hasDurationOverride ? null : candidate.durationDays,
 			durationMinutes: validDurationMinutes,
 			halfDay: hasDurationOverride ? false : candidate.halfDay,
-			warnings: hasDurationOverride ? candidate.warnings.filter((warning) => !BLOCKING_WARNING_CODES.includes(warning.code)) : candidate.warnings
+			warnings
 		};
-		if (adjusted.eventType !== "ANNUAL_LEAVE") adjusted.halfDay = false;
+		if (adjusted.eventType !== "ANNUAL_LEAVE" && adjusted.halfDay) {
+			adjusted.halfDay = false;
+			if (adjusted.durationMinutes === null && !adjusted.warnings.some((warning) => warning.code === "AMBIGUOUS_HALF_DAY")) adjusted.warnings = [...adjusted.warnings, {
+				code: "AMBIGUOUS_HALF_DAY",
+				message: "반일 단위는 연가에만 있어요. 사용 시간을 분으로 입력해 주세요."
+			}];
+		}
 		adjusted.allDay = !adjusted.halfDay && (adjusted.durationDays !== null && Number.isInteger(adjusted.durationDays) || adjusted.durationMinutes === null && !adjusted.startTime && !adjusted.endTime);
 		adjusted.fingerprint = adjusted.date && adjusted.eventType ? await fingerprintEventCandidate(adjusted) : null;
 		return adjusted;
@@ -19499,50 +19926,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/projections.ts
-/**
-	* Thin application glue: combine domain records with rule-supplied inputs.
-	* No policy lives here; every number comes from `@super-gongik/domain` or
-	* `@super-gongik/rules`.
-	*/
-	function buildLedgerForProfile(data, profile, today) {
-		return buildLeaveLedger({
-			credits: deriveAnnualLeaveCredits({
-				callUpDate: profile.callUpDate,
-				referenceDate: today
-			}),
-			events: data.events,
-			adjustments: data.leaveAdjustments,
-			snapshots: data.leaveSnapshots,
-			workdayMinutes: profile.workdayMinutes,
-			today
-		});
-	}
-	function buildAppProjection(data, profile, today) {
-		const liveEvents = data.events.filter(isLive).sort((a, b) => a.startDate.localeCompare(b.startDate));
-		const todayEvents = liveEvents.filter((event) => compareDateOnly(event.startDate, today) <= 0 && compareDateOnly(today, event.endDate) <= 0);
-		const ledger = buildLedgerForProfile(data, profile, today);
-		return {
-			progress: calculateServiceProgress(profile, today),
-			ledger,
-			compensation: evaluateMonthlyCompensation(profile, today, {
-				events: data.events,
-				attendance: findAttendanceMonth(data.attendanceMonths, yearMonthOf(today))
-			}),
-			workdays: deriveServiceWorkdays({
-				profile,
-				events: data.events,
-				attendanceMonths: data.attendanceMonths,
-				annualLeave: ledger.balance,
-				today
-			}),
-			liveEvents,
-			nextEvent: liveEvents.find((event) => compareDateOnly(event.startDate, today) > 0) ?? null,
-			todayEvents
-		};
-	}
-
-//#endregion
 //#region ../../apps/web/src/lib/sync-copy.ts
 /** One short label for the header chip and the settings panel. */
 	function syncLabel(state) {
@@ -19576,7 +19959,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				text: "오프라인 · 변경사항 저장됨",
 				tone: "neutral"
 			};
-			case "ERROR": return {
+			case "ERROR": return sync.error === "QUOTA_EXCEEDED" ? {
+				text: "클라우드 저장 한도 초과 · 이 기기에 저장됨",
+				tone: "attention"
+			} : {
 				text: "동기화 대기 · 다시 시도 예정",
 				tone: "neutral"
 			};
@@ -19848,6 +20234,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				store: options.store,
 				transport: auth.transport(session.userId),
 				state: createSyncStateStore(options.storage, session.userId),
+				documentOwner: createDocumentOwnerStore(options.storage),
 				now: options.now,
 				lock: options.syncLock,
 				diagnostics: (event) => set({ diagnostics: [event, ...state.diagnostics].slice(0, DIAGNOSTIC_LIMIT) })
@@ -20006,7 +20393,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* stale one (`STALE_PREVIEW`); the UI then shows a fresh preview for the
 			* user to approve. After a sign-out or switch the preview is stale.
 			*/
-			async enable(preview) {
+			async enable(preview, confirmations = {}) {
 				if (restricted || preview.kind === "SYNC_RESTRICTED") return SYNC_RESTRICTED;
 				const expected = preview.kind === "READY" ? preview.evidence.sessionId : state.accountSession;
 				const current = expected ? forAccount(expected) : null;
@@ -20014,7 +20401,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					kind: "STALE_PREVIEW",
 					reason: "ACCOUNT"
 				};
-				return current.enable(preview);
+				return current.enable(preview, confirmations);
 			},
 			syncNow: async () => {
 				const current = requireEngine();
@@ -20212,10 +20599,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		kind: literal("OK"),
 		backup: backupInfoSchema
 	}), generationMismatchSchema]);
+	/**
+	* SQLSTATEs the quota migration raises (`supabase/migrations/*_sync_quotas.sql`):
+	* SGQ01 records, SGQ02 record size, SGQ03 account storage, SGQ04 push size,
+	* SGQ05 backup size, SGQ06 backup storage.
+	*/
+	const QUOTA_CODE = /^SGQ\d\d$/;
 	/** Map a Supabase/PostgREST failure to a sanitized category. */
 	function categorize(status, error) {
 		const code = error?.code ?? "";
 		if (status === 0) return "NETWORK";
+		if (QUOTA_CODE.test(code)) return "QUOTA_EXCEEDED";
 		if (status === 401 || code === "28000" || code === "PGRST301" || code === "PGRST302") return "AUTH";
 		if (status === 403 || code === "42501") return "AUTH";
 		if (status === 429) return "RATE_LIMITED";
@@ -20224,7 +20618,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	function fail(status, error) {
 		const category = categorize(status, error);
-		throw new SyncTransportError(category, `${category}${error?.code ? ` (${error.code})` : ""}`);
+		throw new SyncTransportError(category, `${category}${error?.code ? ` (${error.code})` : ""}`, error?.code || null);
 	}
 	function parse(schema, value) {
 		const parsed = schema.safeParse(value);
@@ -20337,6 +20731,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!value) throw new Error("Native host is not installed.");
 		return value;
 	}
+	function readFailureDetail(value) {
+		if (typeof value === "object" && value !== null && typeof value.error === "string") return value.error;
+		return "unexpected host value";
+	}
 	var NativeStorageError = class extends Error {
 		constructor(operation, detail) {
 			super(`${operation} failed: ${detail}`);
@@ -20351,7 +20749,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function createNativeStorage(native = host()) {
 		return {
 			async getItem(key) {
-				return native.kvGet(key);
+				const result = native.kvGet(key);
+				if (typeof result === "string" || result === null) return result;
+				throw new NativeStorageError("getItem", readFailureDetail(result));
 			},
 			async setItem(key, value) {
 				const error = native.kvSet(key, value);
@@ -20362,7 +20762,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (error !== null) throw new NativeStorageError("removeItem", error);
 			},
 			async keys() {
-				return native.kvKeys();
+				const result = native.kvKeys();
+				if (Array.isArray(result)) return result;
+				throw new NativeStorageError("keys", readFailureDetail(result));
 			},
 			async compareAndSet(key, expected, value) {
 				const result = native.kvCompareAndSet(key, expected, value);
@@ -21568,6 +21970,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* top of the native file storage. Every method takes and returns JSON text
 	* so the Swift side decodes with `Codable` and never touches `JSValue`s.
 	*/
+	/** The host's installation id, if it supplies one (SG-SYNC-01). */
+	function hostInstallationId() {
+		try {
+			const id = host().installationId?.();
+			return typeof id === "string" && id.length > 0 ? id : void 0;
+		} catch {
+			return;
+		}
+	}
 	function createNativeRuntime() {
 		let store = null;
 		let cloud = null;
@@ -21612,7 +22023,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						now: () => (/* @__PURE__ */ new Date()).toISOString(),
 						createId
 					}),
-					createId
+					createId,
+					installationId: hostInstallationId()
 				});
 				await store.load();
 				return json(store.getSnapshot());

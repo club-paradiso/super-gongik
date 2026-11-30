@@ -8,13 +8,15 @@ import type { KeyValueStorage } from "@super-gongik/domain";
  * microtask drain.
  *
  * Errors cannot cross the bridge as exceptions, so writes return `null` on
- * success and a short, content-free error string on failure.
+ * success and a short, content-free error string on failure, and reads
+ * return a `NativeReadFailure` object instead of a value.
  */
 export type NativeHost = {
-  kvGet(key: string): string | null;
+  /** The stored text, `null` when nothing is stored, or a read failure. */
+  kvGet(key: string): string | null | NativeReadFailure;
   kvSet(key: string, value: string): string | null;
   kvRemove(key: string): string | null;
-  kvKeys(): string[];
+  kvKeys(): string[] | NativeReadFailure;
   /** `true`/`false`, or an error string when storage itself failed. */
   kvCompareAndSet(
     key: string,
@@ -25,6 +27,14 @@ export type NativeHost = {
   randomBytes(count: number): number[];
   /** Diagnostics only. Never pass record content. */
   log(level: "debug" | "info" | "error", message: string): void;
+  /**
+   * Optional (02-B, SG-SYNC-01): an id unique to this installation that is
+   * never copied to another device or restored from a device backup, e.g. a
+   * Keychain item with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+   * With it, a document copied from another installation gets a new writer
+   * lineage. Return null when it cannot be read; never make one up.
+   */
+  installationId?(): string | null;
 };
 
 declare global {
@@ -35,6 +45,25 @@ export function host(): NativeHost {
   const value = globalThis.__sgHost;
   if (!value) throw new Error("Native host is not installed.");
   return value;
+}
+
+/**
+ * Storage could not be read (unreadable file, bytes that are not UTF-8,
+ * a directory that cannot be listed). Distinct from `null`: "nothing stored"
+ * makes the repository open an empty document, which an existing user would
+ * see as a first launch.
+ */
+export type NativeReadFailure = { error: string };
+
+function readFailureDetail(value: unknown): string {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { error?: unknown }).error === "string"
+  ) {
+    return (value as NativeReadFailure).error;
+  }
+  return "unexpected host value";
 }
 
 export class NativeStorageError extends Error {
@@ -54,7 +83,11 @@ export function createNativeStorage(
 ): KeyValueStorage {
   return {
     async getItem(key) {
-      return native.kvGet(key);
+      const result = native.kvGet(key);
+      if (typeof result === "string" || result === null) return result;
+      // Fail closed: anything but text or null is a failed read, never
+      // "nothing stored".
+      throw new NativeStorageError("getItem", readFailureDetail(result));
     },
     async setItem(key, value) {
       const error = native.kvSet(key, value);
@@ -65,7 +98,9 @@ export function createNativeStorage(
       if (error !== null) throw new NativeStorageError("removeItem", error);
     },
     async keys() {
-      return native.kvKeys();
+      const result = native.kvKeys();
+      if (Array.isArray(result)) return result;
+      throw new NativeStorageError("keys", readFailureDetail(result));
     },
     async compareAndSet(key, expected, value) {
       const result = native.kvCompareAndSet(key, expected, value);

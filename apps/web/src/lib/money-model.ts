@@ -10,17 +10,18 @@ import {
 } from "@super-gongik/domain";
 import {
   derivePayBandSchedule,
-  evaluateMonthlyCompensation,
-  findAttendanceMonth,
   type MonthlyCompensationEvaluation,
   type ServiceDay,
 } from "@super-gongik/rules";
+
+import { evaluateCompensation } from "@/lib/projections";
 
 /**
  * The money screen's month evaluation, kept free of React so the native
  * client shows the same figures. The selected month is evaluated on today
  * for the current month, else on the 15th (any in-month date selects the
- * same month-wide bundle).
+ * same month-wide bundle). Inputs come from the same assembly as the home
+ * projection, so the current month matches home exactly.
  */
 export function moneyAsOfDate(month: YearMonth, today: DateOnly): DateOnly {
   return month === yearMonthOf(today) ? today : (`${month}-15` as DateOnly);
@@ -35,11 +36,7 @@ export function evaluateMoneyMonth(
   const asOfDate = moneyAsOfDate(month, today);
   return {
     asOfDate,
-    compensation: evaluateMonthlyCompensation(profile, asOfDate, {
-      events: data.events,
-      attendance: findAttendanceMonth(data.attendanceMonths, month),
-      attendanceMonths: data.attendanceMonths,
-    }),
+    compensation: evaluateCompensation(data, profile, asOfDate),
     schedule: derivePayBandSchedule(profile, asOfDate),
   };
 }

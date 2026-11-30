@@ -35,6 +35,19 @@ function timingFor(candidate: ServiceEventCandidate):
   ) {
     return { error: "일과 시간이 섞여 있어 나눠서 입력해야 해요." };
   }
+  if (
+    !candidate.halfDay &&
+    candidate.durationDays === null &&
+    candidate.durationMinutes === null &&
+    !(candidate.startTime && candidate.endTime) &&
+    candidate.warnings.some((warning) => warning.code === "AMBIGUOUS_HALF_DAY")
+  ) {
+    // A half-day mark on a type without a half-day unit must not silently
+    // become a whole day; the user states the minutes instead.
+    return {
+      error: "반일 단위가 없는 종류예요. 사용 시간을 분으로 입력해 주세요.",
+    };
+  }
   if (candidate.halfDay) {
     return {
       timing: { kind: "HALF_DAY", half: candidate.halfDayPart },

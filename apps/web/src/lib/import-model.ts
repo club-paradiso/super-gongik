@@ -15,6 +15,8 @@ import {
   BLOCKING_WARNING_CODES,
   buildImportDrafts,
   fingerprintEventCandidate,
+  isAutoSelectableClassification,
+  type ImportWarningCode,
   type ImportPreview,
   type ImportableServiceEventType,
   type ServiceEventCandidate,
@@ -31,6 +33,14 @@ export type RowStatus = {
   decision: ImportRowDecision["status"] | "UNRESOLVED";
   message: string | null;
 };
+
+/** Warnings about the event type itself, answered once the user picks one. */
+const TYPE_WARNING_CODES: readonly ImportWarningCode[] = [
+  "MISSING_EVENT_TYPE",
+  "UNRECOGNIZED_EVENT_TYPE",
+  "AMBIGUOUS_EVENT_TYPE",
+  "CONFLICTING_EVENT_TYPE",
+];
 
 export interface EventOverride {
   date?: string;
@@ -69,8 +79,9 @@ export function rowStatuses(
 }
 
 /**
- * Rows selected by default: new, fully understood, with no undecidable
- * overlap and no blocking warning. Anything else needs an explicit opt-in.
+ * Rows selected by default: new, fully understood (an exact, normalized or
+ * recognized half-day type), with no undecidable overlap and no blocking
+ * warning. Anything else needs an explicit opt-in.
  */
 export function defaultAcceptedRows(
   preview: ImportPreview,
@@ -82,6 +93,7 @@ export function defaultAcceptedRows(
         (event) =>
           event.date &&
           event.eventType &&
+          isAutoSelectableClassification(event.classification) &&
           statuses.get(event.sourceRowIndex)?.decision === "NEW" &&
           !statuses.get(event.sourceRowIndex)?.message &&
           !event.warnings.some((warning) =>
@@ -125,6 +137,18 @@ export async function adjustCandidate(
     durationMinutes >= 0
       ? durationMinutes
       : null;
+  const userType = override?.eventType || null;
+  let warnings = hasDurationOverride
+    ? candidate.warnings.filter(
+        (warning) => !BLOCKING_WARNING_CODES.includes(warning.code),
+      )
+    : candidate.warnings;
+  if (userType) {
+    // The user chose the type: the type warnings are answered.
+    warnings = warnings.filter(
+      (warning) => !TYPE_WARNING_CODES.includes(warning.code),
+    );
+  }
   const adjusted: ServiceEventCandidate = {
     ...candidate,
     date: override?.date ?? candidate.date,
@@ -132,16 +156,32 @@ export async function adjustCandidate(
       override?.eventType === ""
         ? null
         : (override?.eventType ?? candidate.eventType),
+    classification: userType ? "USER_CONFIRMED" : candidate.classification,
     durationDays: hasDurationOverride ? null : candidate.durationDays,
     durationMinutes: validDurationMinutes,
     halfDay: hasDurationOverride ? false : candidate.halfDay,
-    warnings: hasDurationOverride
-      ? candidate.warnings.filter(
-          (warning) => !BLOCKING_WARNING_CODES.includes(warning.code),
-        )
-      : candidate.warnings,
+    warnings,
   };
-  if (adjusted.eventType !== "ANNUAL_LEAVE") adjusted.halfDay = false;
+  if (adjusted.eventType !== "ANNUAL_LEAVE" && adjusted.halfDay) {
+    // Only annual leave has a half-day unit. Dropping the half day must not
+    // turn the row into a whole day: it stays blocked until minutes are given.
+    adjusted.halfDay = false;
+    if (
+      adjusted.durationMinutes === null &&
+      !adjusted.warnings.some(
+        (warning) => warning.code === "AMBIGUOUS_HALF_DAY",
+      )
+    ) {
+      adjusted.warnings = [
+        ...adjusted.warnings,
+        {
+          code: "AMBIGUOUS_HALF_DAY",
+          message:
+            "반일 단위는 연가에만 있어요. 사용 시간을 분으로 입력해 주세요.",
+        },
+      ];
+    }
+  }
   adjusted.allDay =
     !adjusted.halfDay &&
     ((adjusted.durationDays !== null &&

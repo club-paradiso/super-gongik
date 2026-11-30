@@ -42,7 +42,11 @@ export type ImportWarningCode =
   | "MISSING_EVENT_TYPE"
   | "MISSING_DURATION"
   | "UNRECOGNIZED_DATE"
+  | "INVALID_DATE"
   | "UNRECOGNIZED_EVENT_TYPE"
+  | "AMBIGUOUS_EVENT_TYPE"
+  | "CONFLICTING_EVENT_TYPE"
+  | "HALF_DAY_DURATION_CONFLICT"
   | "UNRECOGNIZED_DURATION"
   | "AMBIGUOUS_HALF_DAY"
   | "AMBIGUOUS_DAY_FRACTION"
@@ -58,9 +62,39 @@ export interface ImportWarning {
   message: string;
 }
 
+/**
+ * How a row's event type (and half-day mark) was recognized.
+ *
+ * - EXACT: the cell is a known label as written.
+ * - NORMALIZED: a known label once width, case, spacing and punctuation are
+ *   normalized (e.g. "연 가", "Annual Leave", "공가 (시간)").
+ * - HALF_DAY_RECOGNIZED: a known half-day annual-leave notation ("반가",
+ *   "반일연가", "연가(반일)", "오후반차" …), recorded as the HALF_DAY unit.
+ * - AMBIGUOUS: only a proposal (the cell merely contains a known label, or
+ *   carries a half-day mark the domain cannot record for that type).
+ * - CONFLICTING: the cell names several types, or a half-day label disagrees
+ *   with the duration column.
+ * - UNKNOWN: nothing recognized, including fragments such as "휴가" or "연".
+ * - USER_CONFIRMED: the user chose the type in the preview.
+ *
+ * Only EXACT, NORMALIZED and HALF_DAY_RECOGNIZED rows may be pre-selected.
+ */
+export type EventTypeClassificationLevel =
+  | "EXACT"
+  | "NORMALIZED"
+  | "HALF_DAY_RECOGNIZED"
+  | "AMBIGUOUS"
+  | "CONFLICTING"
+  | "UNKNOWN"
+  | "USER_CONFIRMED";
+
 export interface ServiceEventCandidate {
   sourceRowIndex: number;
   eventType: ImportableServiceEventType | null;
+  /** How `eventType` was recognized; see `EventTypeClassificationLevel`. */
+  classification: EventTypeClassificationLevel;
+  /** The event-type cell as written in the source, shown in the preview. */
+  sourceEventTypeLabel: string | null;
   date: string | null;
   allDay: boolean;
   durationDays: number | null;
