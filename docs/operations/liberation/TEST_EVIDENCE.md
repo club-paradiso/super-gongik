@@ -125,3 +125,7 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 ## E-14 운영 스모크 (읽기 전용, 2026-11-30, 환경 `super-gongik`)
 
 `https://super-gongik.vercel.app`: `/` 200 text/html, `/privacy` 200, `/manifest.webmanifest` 200, `/sw.js` 200 (2,114 B = main의 기존 정적 워커와 같은 크기), `/icon-192.png` 200. 헤더: HSTS `max-age=63072000; includeSubDomains; preload`(Vercel), nosniff, X-Frame-Options DENY, Referrer-Policy. CSP 없음(이 작업 병합 전 버전). 운영 배포 커밋: GitHub 배포 기록상 `1556715` Production success. Vercel API는 보유 토큰이 이 팀 프로젝트 권한 없음(403)으로 직접 확인 불가. 앱 부팅·핵심 흐름의 운영 확인은 병합 배포 후 다시 한다.
+
+## E-15 main 기준선 CI
+
+실행 46415798456 (main `15567150`, push): Verify workspace, Database policies and Supabase transport, Release gate · WebKit mobile, iOS conformance/persistence/app build, iOS app tests and screenshot QA, iOS UI flows × 3 (iPhone 16 / 16e / 16 Pro) — **8개 모두 success**. 02-B 통합본의 CI 검증 완료.
