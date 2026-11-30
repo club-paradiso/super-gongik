@@ -51,6 +51,11 @@ jobs:
         run: deno test --no-remote supabase/functions/delete-account/handler_test.ts
       - name: Build provenance guard self-test
         run: bash apps/ios/scripts/check-build-provenance.sh --self-test
+      - name: CI verdict self-tests (no false green from missing devices or empty runs)
+        run: |
+          python3 apps/ios/scripts/test-verdict.py --self-test
+          bash apps/ios/scripts/ui-flows-selftest.sh
+          python3 apps/ios/scripts/figma-compare.py --self-test
       - name: Native core bundle matches its source
         # sg-core.js is committed so the iOS build never needs Node. Rebuild
         # it and fail if the committed copy differs from what source produces.
@@ -157,9 +162,13 @@ jobs:
   ios:
     name: iOS · conformance, persistence and app build
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The Release build below is stamped with `git rev-list --count HEAD`,
+          # which needs the history (a shallow clone would count 1).
+          fetch-depth: 0
       - name: Toolchain (newest Xcode on the runner)
         run: |
           newest="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)"
@@ -181,6 +190,33 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO build
+      - name: Build the app in the Release configuration (unsigned, iOS Simulator)
+        # Compiles the Release configuration (#if DEBUG hooks excluded), runs the
+        # provenance build phase with a real stamp, and checks what ends up in
+        # the bundle. This is NOT a signed archive and says nothing about App
+        # Store readiness: no signing identity, team or provisioning is used.
+        working-directory: apps/ios
+        run: |
+          number="$(git rev-list --count HEAD)"
+          commit="$(git rev-parse --short HEAD)"
+          xcodebuild -project SuperGongik.xcodeproj -scheme SuperGongik -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData-release" \
+            CODE_SIGNING_ALLOWED=NO \
+            SG_BUILD_NUMBER="$number" SG_BUILD_COMMIT="$commit" SG_BUILD_CHANNEL=Release build
+          app="$RUNNER_TEMP/DerivedData-release/Build/Products/Release-iphonesimulator/SuperGongik.app"
+          widget="$app/PlugIns/SuperGongikWidgets.appex"
+          plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist"; }
+          test "$(plist "$app" CFBundleVersion)" = "$number"
+          test "$(plist "$app" SGBuildCommit)" = "$commit"
+          test "$(plist "$app" SGBuildChannel)" = "Release"
+          test "$(plist "$widget" CFBundleVersion)" = "$number"
+          for bundle in "$app" "$widget"; do
+            test -f "$bundle/PrivacyInfo.xcprivacy" || { echo "::error::missing PrivacyInfo.xcprivacy in $bundle"; exit 1; }
+            plutil -lint "$bundle/PrivacyInfo.xcprivacy"
+          done
+          plutil -lint SuperGongik/SuperGongik.entitlements SuperGongikWidgets/SuperGongikWidgets.entitlements
+          echo "- Release configuration: compiled unsigned for the Simulator, build $number ($commit); privacy manifests present. Not a signed archive." >> "$GITHUB_STEP_SUMMARY"
 
   ios-visual-qa:
     name: iOS · app tests and simulator screenshot QA
@@ -208,10 +244,18 @@ jobs:
         run: |
           runtime="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(sorted(r,key=lambda x:[int(p) for p in x["version"].split(".")])[-1]["identifier"])')"
           udid="$(xcrun simctl create "QA tests" "iPhone 16" "$runtime")"
+          status=0
           xcodebuild -project SuperGongik.xcodeproj -scheme SuperGongik \
             -destination "platform=iOS Simulator,id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData-tests" \
-            CODE_SIGNING_ALLOWED=NO test
+            -resultBundlePath "$RUNNER_TEMP/AppTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test || status=$?
+          summary=()
+          if xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/AppTests.xcresult" > "$RUNNER_TEMP/app-tests-summary.json"; then
+            summary=(--summary "$RUNNER_TEMP/app-tests-summary.json")
+          fi
+          python3 scripts/test-verdict.py --requirement required --label "App unit tests (iPhone 16)" \
+            --xcodebuild-status "$status" "${summary[@]+"${summary[@]}"}"
       - name: Screenshot matrix (themes × appearance × width × Dynamic Type × contrast)
         working-directory: apps/ios
         run: DERIVED_DATA="$RUNNER_TEMP/DerivedData-qa" scripts/screenshot-qa.sh "$RUNNER_TEMP/screenshots"
@@ -245,13 +289,20 @@ jobs:
       matrix:
         include:
           # 393 pt: the Figma frame width. Interaction tests + captures.
+          # Required: a missing device type or zero executed tests fails the job,
+          # and every Figma case must be captured.
           - device: iPhone 16
             mode: all
+            requirement: required
           # 390 pt and 402 pt: captures only (layout at the other widths).
+          # Optional: a device type the runner lacks is reported as NOT_RUN,
+          # never as a pass; tests that do start must still run and pass.
           - device: iPhone 16e
             mode: captures-only
+            requirement: optional
           - device: iPhone 16 Pro
             mode: captures-only
+            requirement: optional
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain (newest Xcode on the runner)
@@ -267,14 +318,20 @@ jobs:
       - name: UI tests on the Simulator (fixed date, Figma sample data)
         id: uitests
         working-directory: apps/ios
-        run: DERIVED_DATA="$RUNNER_TEMP/DerivedData-ui" scripts/ui-flows.sh "${{ matrix.device }}" "$RUNNER_TEMP/ui" "${{ matrix.mode }}"
+        run: DERIVED_DATA="$RUNNER_TEMP/DerivedData-ui" scripts/ui-flows.sh "${{ matrix.device }}" "$RUNNER_TEMP/ui" "${{ matrix.mode }}" "${{ matrix.requirement }}"
       - name: Figma comparison (Figma | App | Difference)
         if: always()
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          # ADVISORY: similarity is shown for review, never as visual acceptance.
+          # The required device fails here only if a Figma case was not captured.
+          require=()
+          if [ "${{ matrix.requirement }}" = required ]; then require=(--require-captures); fi
+          status=0
           python3 apps/ios/scripts/figma-compare.py --figma docs/design/figma-reference \
-            --app "$RUNNER_TEMP/ui/captures" --out "$RUNNER_TEMP/ui/compare"
-          { echo "### ${{ matrix.device }}"; cat "$RUNNER_TEMP/ui/compare/report.md"; } >> "$GITHUB_STEP_SUMMARY"
+            --app "$RUNNER_TEMP/ui/captures" --out "$RUNNER_TEMP/ui/compare" "${require[@]+"${require[@]}"}" || status=$?
+          { echo "### ${{ matrix.device }} (${{ matrix.requirement }})"; cat "$RUNNER_TEMP/ui/compare/report.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Print comparison thumbnails (for reviewers without artifact access)
         if: always()
         run: |
@@ -294,6 +351,8 @@ jobs:
             ${{ runner.temp }}/ui/captures
             ${{ runner.temp }}/ui/compare
             ${{ runner.temp }}/ui/skipped.txt
+            ${{ runner.temp }}/ui/verdict.json
+            ${{ runner.temp }}/ui/summary.json
           if-no-files-found: warn
           retention-days: 14
       - name: Upload the test result bundle on failure
