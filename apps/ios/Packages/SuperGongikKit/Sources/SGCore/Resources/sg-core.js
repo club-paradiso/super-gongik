@@ -19600,6 +19600,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		let state = {
 			phase: options.configured ? "GUEST" : "UNCONFIGURED",
 			restricted,
+			notice: null,
 			email: null,
 			userId: null,
 			accountSession: null,
@@ -19702,6 +19703,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}));
 			set({
 				phase: "SIGNED_IN",
+				notice: null,
 				email: session.email,
 				userId: session.userId,
 				accountSession: created.sessionId,
@@ -19856,6 +19858,41 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (!current) return ACCOUNT_CHANGED;
 				const result = await current.deleteCloudData({ userId: current.userId });
 				return !result.ok && result.reason === "ACCOUNT_MISMATCH" ? ACCOUNT_CHANGED : result;
+			},
+			/**
+			* Delete the account and its cloud data (allowed while RESTRICTED: a
+			* privacy right). On success the deleted account's checkpoint is
+			* forgotten and the controller is a guest; local records stay. A failure
+			* changes nothing and is reported, never shown as success.
+			*/
+			async deleteAccount(expectedSession) {
+				const current = forAccount(expectedSession);
+				if (!current) return ACCOUNT_CHANGED;
+				const loaded = auth;
+				if (!loaded?.deleteAccount) return { kind: "UNSUPPORTED" };
+				let outcome;
+				try {
+					outcome = await loaded.deleteAccount();
+				} catch {
+					outcome = "NETWORK";
+				}
+				if (outcome !== "DELETED") return {
+					kind: "FAILED",
+					reason: outcome
+				};
+				await current.disable().catch(() => void 0);
+				teardown();
+				set({
+					phase: options.configured ? "GUEST" : "UNCONFIGURED",
+					email: null,
+					userId: null,
+					accountSession: null,
+					sync: null,
+					authError: null,
+					notice: "ACCOUNT_DELETED"
+				});
+				await loaded.signOut().catch(() => void 0);
+				return { kind: "DELETED" };
 			},
 			listBackups: () => requireEngine().listBackups(),
 			async uploadBackup(expectedSession) {

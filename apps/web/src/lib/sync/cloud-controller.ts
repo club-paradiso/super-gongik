@@ -63,6 +63,12 @@ export type CloudAuth = {
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<CloudSession>;
   signOut(): Promise<void>;
+  /**
+   * Delete this account and all of its cloud data on the server
+   * (Edge Function `delete-account`). Optional: hosts that delete natively
+   * (iOS) leave it out.
+   */
+  deleteAccount?(): Promise<"DELETED" | "NETWORK" | "SERVER">;
   /** A transport that only ever acts as `userId` (refuses otherwise). */
   transport(userId: string): SyncTransport;
 };
@@ -98,6 +104,8 @@ export type CloudState = {
   sync: SyncStatus | null;
   /** Short, user-facing, content-free message for the last auth action. */
   authError: AuthErrorKind | null;
+  /** Set after the account was deleted; cleared by the next sign-in. */
+  notice: "ACCOUNT_DELETED" | null;
   diagnostics: SyncDiagnostic[];
 };
 
@@ -126,6 +134,7 @@ export function createCloudController(options: CloudControllerOptions) {
   let state: CloudState = {
     phase: options.configured ? "GUEST" : "UNCONFIGURED",
     restricted,
+    notice: null,
     email: null,
     userId: null,
     accountSession: null,
@@ -257,6 +266,7 @@ export function createCloudController(options: CloudControllerOptions) {
     );
     set({
       phase: "SIGNED_IN",
+      notice: null,
       email: session.email,
       userId: session.userId,
       accountSession: created.sessionId,
@@ -450,6 +460,46 @@ export function createCloudController(options: CloudControllerOptions) {
       return !result.ok && result.reason === "ACCOUNT_MISMATCH"
         ? ACCOUNT_CHANGED
         : result;
+    },
+
+    /**
+     * Delete the account and its cloud data (allowed while RESTRICTED: a
+     * privacy right). On success the deleted account's checkpoint is
+     * forgotten and the controller is a guest; local records stay. A failure
+     * changes nothing and is reported, never shown as success.
+     */
+    async deleteAccount(
+      expectedSession: string,
+    ): Promise<
+      | { kind: "DELETED" }
+      | { kind: "FAILED"; reason: "NETWORK" | "SERVER" }
+      | { kind: "UNSUPPORTED" }
+      | AccountChanged
+    > {
+      const current = forAccount(expectedSession);
+      if (!current) return ACCOUNT_CHANGED;
+      const loaded = auth;
+      if (!loaded?.deleteAccount) return { kind: "UNSUPPORTED" };
+      let outcome: "DELETED" | "NETWORK" | "SERVER";
+      try {
+        outcome = await loaded.deleteAccount();
+      } catch {
+        outcome = "NETWORK";
+      }
+      if (outcome !== "DELETED") return { kind: "FAILED", reason: outcome };
+      await current.disable().catch(() => undefined);
+      teardown();
+      set({
+        phase: options.configured ? "GUEST" : "UNCONFIGURED",
+        email: null,
+        userId: null,
+        accountSession: null,
+        sync: null,
+        authError: null,
+        notice: "ACCOUNT_DELETED",
+      });
+      await loaded.signOut().catch(() => undefined);
+      return { kind: "DELETED" };
     },
 
     listBackups: () => requireEngine().listBackups(),

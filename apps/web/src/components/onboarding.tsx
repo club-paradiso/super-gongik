@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   ChevronDown,
   Cloud,
@@ -192,7 +193,10 @@ export function Onboarding({
               </Button>
               <p className="onboarding__privacy">
                 <LockKeyhole aria-hidden="true" size={15} />
-                회원가입 없이 이 기기에만 저장돼요.
+                회원가입 없이 이 기기에만 저장돼요.{" "}
+                <Link className="privacy-link" href="/privacy">
+                  개인정보 처리 안내
+                </Link>
               </p>
             </div>
           </form>

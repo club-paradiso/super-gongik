@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { LockKeyhole, MapPin, TriangleAlert } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 
@@ -135,6 +136,12 @@ export function ProfileTab({
               ?.scrollIntoView({ behavior: "smooth", block: "start" });
           }}
         />
+        <p className="field-hint">
+          어떤 정보를 어디에 저장하고 언제 기기 밖으로 보내는지:{" "}
+          <Link className="privacy-link" href="/privacy">
+            개인정보 처리 안내
+          </Link>
+        </p>
 
         <RecordImportPanel data={data} store={store} />
 

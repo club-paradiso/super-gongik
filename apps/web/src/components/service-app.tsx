@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   CalendarDays,
   Home,
@@ -193,7 +194,10 @@ function Dashboard({
           </button>
           <p className="rail-privacy">
             <LockKeyhole aria-hidden="true" size={18} />
-            <PrivacyLine />
+            <PrivacyLine />{" "}
+            <Link className="privacy-link" href="/privacy">
+              개인정보 처리 안내
+            </Link>
           </p>
           <SyncStatusChip className="sync-chip--rail" onOpen={openSync} />
         </div>
