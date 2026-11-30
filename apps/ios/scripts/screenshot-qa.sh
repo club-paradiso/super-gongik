@@ -8,7 +8,13 @@
 # shared core commands on first launch (SuperGongik/Core/DebugSeed.swift).
 #
 # Usage: apps/ios/scripts/screenshot-qa.sh <output-dir>   (run from apps/ios)
+#
+# The matrix is QA material (artifacts for review), not a visual acceptance
+# gate. It still must not end green with nothing captured: the run fails when
+# the primary device ($PRIMARY_DEVICE) could not run or no screenshot was
+# taken. Other devices that are not available are listed as NOT RUN.
 set -euo pipefail
+PRIMARY_DEVICE="${PRIMARY_DEVICE:-iPhone 16}"
 
 OUT="${1:-$PWD/build/screenshots}"
 DERIVED="${DERIVED_DATA:-$PWD/build/DerivedData-qa}"
@@ -108,4 +114,16 @@ done
 
 while IFS='|' read -r _ udid; do xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true; done < "$DEVICES"
 rm -f "$DEVICES"
-echo "$(($(wc -l < "$OUT/manifest.tsv") - 1)) screenshots in $OUT"
+captured=$(($(wc -l < "$OUT/manifest.tsv") - 1))
+echo "$captured screenshots in $OUT"
+not_run="$(sed -n 's/^SKIPPED: \(.*\) is not available.*/\1/p' "$OUT/skipped.txt" 2>/dev/null | sort -u | paste -sd, - || true)"
+verdict=ADVISORY
+if grep -qxF "SKIPPED: $PRIMARY_DEVICE is not available with $RUNTIME" "$OUT/skipped.txt" 2>/dev/null; then
+  verdict="FAIL (primary device $PRIMARY_DEVICE did not run)"
+elif [[ "$captured" -le 0 ]]; then
+  verdict="FAIL (no screenshot captured)"
+fi
+line="Screenshot matrix: $verdict — $captured captured; NOT RUN: ${not_run:-none}. Review material, not a visual acceptance gate."
+echo "$line"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then echo "- $line" >> "$GITHUB_STEP_SUMMARY"; fi
+[[ "$verdict" == ADVISORY ]]

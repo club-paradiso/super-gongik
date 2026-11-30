@@ -135,3 +135,24 @@ per-leave-type rule.
   recorded SHA-256; its title/date/filename/size match the official page, but
   direct server-byte comparison remains a provenance hardening task.
 - 2027 and later years remain UNSUPPORTED until their own verified bundles exist.
+
+## Year transition (2026 → 2027)
+
+Checked 2026-11-30 (OPERATION LIBERATION 02-A, finding SG-POL-02):
+
+- 공무원보수규정 [별표 13] 비고 6 was read from the official law database: 병 이등병 750,000 / 일등병 900,000 / 상등병 1,200,000 / 병장 1,500,000 (개정 2026. 1. 2.). This independently confirms the 2026 bundle's base-pay table.
+- Queried with base date 2027-01-01, the annex is still the 2026. 1. 2. version. That does **not** make it the 2027 amount: the 2026 amounts were amended on 2026-01-02 and applied from 2026-01-01 (부칙 제2조), so a 2027 amendment can still arrive and apply retroactively.
+- The MMA "2027년도 사회복무요원 보수 등 지급 기준" (meal minimum, transport basis) could not be retrieved from this environment.
+
+So the 2027 status is recorded as `PUBLICATION_UNVERIFIED` in `packages/rules/compensation/publication-status.json`, with the evidence above. That file never supplies amounts. It only selects the explanation the app shows:
+
+| Status                           | When                                                | Message (Korean, shown on 급여 and 홈)                                       |
+| -------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `PUBLICATION_UNVERIFIED`         | default for a year after the newest verified bundle | "2027년 보수 지급 기준을 아직 확인하지 못해 이 달 급여는 계산하지 않아요. …" |
+| `NOT_YET_PUBLISHED`              | only with evidence that the standard is not out     | "2027년 보수 지급 기준이 확정되지 않아 이 달 급여는 계산할 수 없어요."       |
+| `PUBLISHED_VERIFICATION_PENDING` | published, bundle not verified yet                  | "…앱에 반영하는 중이에요…"                                                   |
+| `RETRIEVAL_BLOCKED`              | official text could not be read                     | "…원문을 확인하지 못해…"                                                     |
+
+`evaluateMonthlyCompensation` returns this as `availability` (with `OUTSIDE_SERVICE_PERIOD`, `RULE_CHANGES_WITHIN_MONTH`, `BEFORE_VERIFIED_RULES` and `AVAILABLE` for the other cases). The 홈 pay card shows "2027년 보수 기준 확인 중" instead of asking the user for input they cannot give. No 2026 amount is ever reused for 2027.
+
+To activate 2027: add `packages/rules/compensation/2027.json` with the official 별표 13 amendment and the MMA 2027 standard (sources, retrieval date, SHA-256), register it in `src/bundles.ts`, extend `tests/compensation-year-transition.test.ts` with independently derived 2027 amounts, regenerate `contracts/fixtures` (`pnpm --filter @super-gongik/native-core fixtures`) and `sg-core.js` (`build:ios`), and remove or update the 2027 entry in `publication-status.json`.

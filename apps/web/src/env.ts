@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { readAuthRedirectOrigins } from "./lib/sync/social-auth";
+
 const appEnvironmentSchema = z.preprocess(
   (value) => {
     if (typeof value !== "string") {
@@ -82,6 +84,12 @@ const environmentSchema = z
         .optional(),
     ),
     NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalText,
+    /**
+     * Exact origins this build may use as the auth return address
+     * (comma-separated). Unset: the production origin and localhost:3000.
+     * Wildcards are refused (SG-AUTH-01, docs/AUTH_REDIRECTS.md).
+     */
+    NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS: optionalText,
   })
   .superRefine((value, context) => {
     if (
@@ -93,6 +101,17 @@ const environmentSchema = z
         message:
           "Set both NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, or neither.",
       });
+    }
+    const origins = value.NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS;
+    if (origins) {
+      const entries = origins.split(",").filter((entry) => entry.trim());
+      if (readAuthRedirectOrigins(origins).length !== entries.length) {
+        context.addIssue({
+          code: "custom",
+          message:
+            "NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS must list exact origins (https://host[:port], http only for localhost), comma-separated, with no wildcard, path or credentials.",
+        });
+      }
     }
     if (isPrivilegedSupabaseKey(value.NEXT_PUBLIC_SUPABASE_ANON_KEY)) {
       context.addIssue({
@@ -112,4 +131,6 @@ export const environment = validateEnvironment({
   NEXT_PUBLIC_APP_ENV: process.env.NEXT_PUBLIC_APP_ENV,
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS:
+    process.env.NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS,
 });

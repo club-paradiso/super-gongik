@@ -12,6 +12,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 
 import {
   STANDARD_SERVICE_MONTHS,
+  assessExpectedDischargeDate,
   calculateExpectedDischargeDate,
   createProfile,
   isDateOnly,
@@ -50,6 +51,17 @@ export function Onboarding({
     cloud.phase === "CODE_SENT" || cloud.phase === "SIGNED_IN";
   const openPath: RestorePath = cloudInProgress ? "cloud" : restorePath;
   const ready = isDateOnly(callUpDate) && isDateOnly(expectedDischargeDate);
+  // Month-end call-ups whose end month lacks the day (SG-CALC-01): the
+  // suggestion stays, but the user is asked to confirm it while it is still
+  // the untouched suggestion.
+  const dischargeAssessment = isDateOnly(callUpDate)
+    ? assessExpectedDischargeDate(callUpDate as DateOnly)
+    : null;
+  const monthEndNote =
+    dischargeAssessment?.certainty === "MONTH_END_UNVERIFIED" &&
+    expectedDischargeDate === dischargeAssessment.suggested
+      ? dischargeAssessment.note
+      : null;
 
   function updateCallUpDate(value: string) {
     setCallUpDate(value);
@@ -142,6 +154,14 @@ export function Onboarding({
                     경우 직접 고칠 수 있어요.
                   </small>
                 </label>
+                {monthEndNote ? (
+                  <ul
+                    className="issue-list issue-list--warning"
+                    data-testid="discharge-month-end-note"
+                  >
+                    <li>{monthEndNote}</li>
+                  </ul>
+                ) : null}
               </div>
 
               <div className="setup-section setup-section--secondary">

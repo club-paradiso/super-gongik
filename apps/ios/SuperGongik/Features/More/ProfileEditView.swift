@@ -99,6 +99,8 @@ struct ProfileEditView: View {
     @State private var draft = Draft()
     @State private var fare: FareSuggestion?
     @State private var rates: InstitutionRates?
+    /// SG-CALC-01: read-only; never changes the draft.
+    @State private var dischargeAssessment: DischargeAssessment?
     @State private var autoFilled = false
     @State private var customMeal = false
     @State private var lastFareApplied: String?
@@ -161,12 +163,25 @@ struct ProfileEditView: View {
         }
     }
 
+    /// The month-end note while the saved or chosen date is the untouched
+    /// suggestion; a date the user changed is theirs (SG-CALC-01).
+    private var monthEndNote: String? {
+        guard let assessment = dischargeAssessment,
+              assessment.certainty == "MONTH_END_UNVERIFIED",
+              Formatters.civilDate(from: draft.discharge) == assessment.suggested
+        else { return nil }
+        return assessment.note
+    }
+
     private var form: some View {
         Form {
             Group {
                 SwiftUI.Section {
                     datePicker("소집일", $draft.callUp)
                     datePicker("소집해제 예정일", $draft.discharge)
+                    if let note = monthEndNote {
+                        SGNotice(.warning, title: note)
+                    }
                     Picker("복무 분야", selection: $draft.category) {
                         ForEach(Self.categories, id: \.self) { Text($0.isEmpty ? "나중에 정할게요" : $0) }
                     }
@@ -282,6 +297,12 @@ struct ProfileEditView: View {
         }
         .task(id: draft.institution) {
             await lookupInstitution()
+        }
+        .task(id: draft.callUp) {
+            dischargeAssessment = await model.pure(
+                "assessExpectedDischargeDate",
+                [.string(Formatters.civilDate(from: draft.callUp).description)],
+                as: DischargeAssessment.self)
         }
         // Choosing 주간 출퇴근 suggests Mon–Fri on screen, where the user sees
         // and can change it before saving; loading the form never does.
