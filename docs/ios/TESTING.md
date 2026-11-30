@@ -115,13 +115,23 @@ Still not covered by automation:
 
 CI job `ios-ui-flows` (since PR #89) runs scheme `SuperGongikUI` (target `SuperGongikUITests`) through `apps/ios/scripts/ui-flows.sh`. It uses one fresh simulator per device, with the status bar pinned to 9:41.
 
-| Device        | Width                      | What runs                            |
-| ------------- | -------------------------- | ------------------------------------ |
-| iPhone 16     | 393 pt (Figma frame width) | interaction tests and Figma captures |
-| iPhone 16e    | 390 pt                     | Figma captures only                  |
-| iPhone 16 Pro | 402 pt                     | Figma captures only                  |
+| Device        | Width                      | What runs                            | Requirement |
+| ------------- | -------------------------- | ------------------------------------ | ----------- |
+| iPhone 16     | 393 pt (Figma frame width) | interaction tests and Figma captures | required    |
+| iPhone 16e    | 390 pt                     | Figma captures only                  | optional    |
+| iPhone 16 Pro | 402 pt                     | Figma captures only                  | optional    |
 
-If the runner image does not have a device type, that row writes `SKIPPED` and does not count as a pass.
+The verdict comes from the result bundle (`apps/ios/scripts/test-verdict.py`), not from xcodebuild's exit code alone. It is written to `verdict.json` and the job summary:
+
+| Verdict             | Meaning                                                       | Required row | Optional row                                    |
+| ------------------- | ------------------------------------------------------------- | ------------ | ----------------------------------------------- |
+| `PASS`              | tests ran (passed + failed > 0) and none failed               | pass         | pass                                            |
+| `FAIL`              | a test failed, or xcodebuild failed                           | fail         | fail                                            |
+| `NO_TESTS_EXECUTED` | the result bundle is valid but zero tests ran                 | fail         | fail                                            |
+| `INVALID_RESULT`    | no result bundle, or its summary cannot be read               | fail         | fail                                            |
+| `NOT_RUN`           | the device type (or any iOS runtime) is missing on the runner | fail         | reported, job not failed, never shown as a pass |
+
+The app unit tests in `ios-visual-qa` use the same verdict. `apps/ios/scripts/ui-flows-selftest.sh` drives the real `ui-flows.sh` with fake `xcrun`/`xcodebuild` through these cases; it runs in the Linux `verify` job together with `test-verdict.py --self-test` and `figma-compare.py --self-test`.
 
 Every launch uses DEBUG-only hooks, so the date, data and appearance are fixed:
 
@@ -158,7 +168,8 @@ Figma comparison:
   - `<case>-sheet.png`: the full Figma frame beside every capture.
   - `report.md`: similarity, changed pixels and the known deviations. It is also appended to the job summary.
 - Artifact: `ios-figma-compare-<device>-<sha>`. The `xcresult` is uploaded only when a test fails.
-- Similarity is a triage signal, not a verdict. `deviations.json` lists the owner decisions that are newer than the Figma frames.
+- Similarity is a triage signal, not a verdict. Every compared case is classified `ADVISORY`, and the report's overall line says so; `PASS` is reserved for a future approved per-case criterion. `deviations.json` lists the owner decisions that are newer than the Figma frames.
+- The only enforced rule is completeness: on the required iPhone 16 row (`--require-captures`) a Figma case without an app capture is `FAIL` and fails the step. On the optional rows a missing capture is `NOT RUN`.
 - No baseline is ever updated automatically. `--baseline <dir>` adds before/after sheets when approved captures are supplied.
 
 ## Real-device checklist

@@ -29,6 +29,21 @@ What it measures (first viewport only)
   (owner decisions newer than the Figma frames) are listed in
   ``deviations.json`` next to the references and printed with each row.
 
+Classification (``classify`` / ``overall``)
+  There is no approved pixel threshold, so a compared case is ``ADVISORY``:
+  it is shown for review and never counts as visual acceptance. The only
+  enforced criterion is completeness: with ``--require-captures`` (the primary
+  device) a Figma case the UI tests did not capture is a ``FAIL``. Otherwise:
+
+  * ``ADVISORY``             compared; similarity is a triage hint only
+  * ``NOT RUN``              no app capture for the case
+  * ``BASELINE UNAVAILABLE`` no Figma reference (or no ``--baseline`` copy)
+  * ``FAIL``                 ``--require-captures`` and the capture is missing
+  * ``PASS``                 reserved: needs an approved per-case criterion
+
+  Exit status: 1 for an overall FAIL, else 0. ``--self-test`` checks these
+  rules without Pillow (Linux CI).
+
 Outputs
   * ``<case>-compare.png``: Figma | App | difference heat map (first viewport)
   * ``<case>-sheet.png``: the whole Figma frame beside every app segment
@@ -46,7 +61,10 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
+try:  # Pillow is only needed to render; --self-test runs without it.
+    from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
+except ImportError:  # pragma: no cover
+    Image = ImageChops = ImageDraw = ImageOps = ImageStat = None
 
 WIDTH = 393
 VIEWPORT = 852  # iPhone 16 / 15 / 14 Pro: 393 x 852 pt
@@ -122,13 +140,62 @@ def verdict(similarity: float) -> str:
     return "major difference"
 
 
+def classify(captured: bool, require_captures: bool) -> str:
+    if captured:
+        return "ADVISORY"
+    return "FAIL" if require_captures else "NOT RUN"
+
+
+def overall(statuses: list[str]) -> str:
+    """One verdict for the run. ADVISORY never means accepted."""
+    if not statuses:
+        return "BASELINE UNAVAILABLE"
+    if "FAIL" in statuses:
+        return "FAIL"
+    if "ADVISORY" in statuses:
+        return "ADVISORY"
+    return "NOT RUN"
+
+
+def self_test() -> int:
+    checks = [
+        (classify(True, False), "ADVISORY"),
+        (classify(True, True), "ADVISORY"),
+        (classify(False, False), "NOT RUN"),
+        (classify(False, True), "FAIL"),
+        (overall([]), "BASELINE UNAVAILABLE"),
+        (overall(["NOT RUN", "NOT RUN"]), "NOT RUN"),
+        (overall(["ADVISORY", "NOT RUN"]), "ADVISORY"),
+        (overall(["ADVISORY", "FAIL"]), "FAIL"),
+        (overall(["ADVISORY"] * 13), "ADVISORY"),
+    ]
+    bad = [(got, want) for got, want in checks if got != want]
+    if bad:
+        print(f"figma-compare self-test FAILED: {bad}", file=sys.stderr)
+        return 1
+    if "PASS" in {overall(["ADVISORY"]), classify(True, True)}:
+        print("figma-compare self-test FAILED: similarity alone produced PASS", file=sys.stderr)
+        return 1
+    print(f"figma-compare self-test: ok ({len(checks) + 1} checks)")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--figma", type=Path, required=True)
-    parser.add_argument("--app", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--figma", type=Path)
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--require-captures", action="store_true",
+                        help="fail when a Figma case has no app capture (primary device)")
     args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    if not (args.figma and args.app and args.out):
+        parser.error("--figma, --app and --out are required")
+    if Image is None:
+        parser.error("Pillow is required to render the comparison (pip install pillow)")
     args.out.mkdir(parents=True, exist_ok=True)
 
     deviations_file = args.figma / "deviations.json"
@@ -145,14 +212,14 @@ def main() -> int:
         row = {"case": case, "figma_node": node, "screen": screen,
                "known_deviations": deviations.get(screen, [])}
         if not app_segments:
-            row["status"] = "NOT CAPTURED"
+            row["status"] = classify(False, args.require_captures)
             rows.append(row)
             continue
         figma_full = to_width(load_rgb(figma_path))
         app_first = viewport(to_width(load_rgb(app_segments[0])))
         figma_first = viewport(figma_full)
         similarity, changed, heat = measure(figma_first, app_first)
-        row.update(status="COMPARED", similarity=round(similarity, 4), changed=round(changed, 4),
+        row.update(status=classify(True, args.require_captures), similarity=round(similarity, 4), changed=round(changed, 4),
                    verdict=verdict(similarity), segments=len(app_segments))
         labelled([(f"Figma {node}", figma_first), ("App (iOS Simulator)", app_first), ("Difference", heat)]) \
             .save(args.out / f"{case}-compare.png", optimize=True)
@@ -173,12 +240,17 @@ def main() -> int:
                 labelled([("Before (baseline)", before), ("After (this build)", app_first), ("Difference", b_heat)]) \
                     .save(args.out / f"{case}-before-after.png", optimize=True)
             else:
-                row["baseline_similarity"] = None
+                row["baseline_similarity"] = None  # BASELINE UNAVAILABLE
         rows.append(row)
 
-    (args.out / "report.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+    verdict_all = overall([row["status"] for row in rows])
+    (args.out / "report.json").write_text(json.dumps({"overall": verdict_all, "require_captures": args.require_captures,
+                                                      "rows": rows}, ensure_ascii=False, indent=2))
     lines = [
         "# Figma ↔ iOS comparison (first viewport)",
+        "",
+        f"**Overall: {verdict_all}**" + (" — visual similarity is advisory, not an acceptance gate."
+                                         if verdict_all == "ADVISORY" else ""),
         "",
         "Figma file `hy0KYmsJxVzj2JwJtbfIpS`, page 52. App: iOS Simulator, `-SGToday 2026-03-14 -SGSeedFixture figma`,",
         "Warrior effects animate (Reduce Motion cannot be forced). Status bar and bottom-bar zone masked. Similarity is a coarse triage signal, not a verdict;",
@@ -189,19 +261,20 @@ def main() -> int:
     ]
     for row in rows:
         known = "<br>".join(row["known_deviations"]) or "—"
-        if row["status"] != "COMPARED":
+        if row["status"] != "ADVISORY":
             lines.append(f"| {row['case']} | `{row['figma_node']}` | {row['status']} | — | — | — | — | {known} |")
             continue
         base = row.get("baseline_similarity")
-        base_text = "no baseline" if base is None else f"{base:.3f}"
-        lines.append(f"| {row['case']} | `{row['figma_node']}` | compared | {row['similarity']:.3f} | "
+        base_text = "BASELINE UNAVAILABLE" if base is None else f"{base:.3f}"
+        lines.append(f"| {row['case']} | `{row['figma_node']}` | ADVISORY | {row['similarity']:.3f} | "
                      f"{row['changed'] * 100:.1f}% | {row['verdict']} | {base_text} | {known} |")
     (args.out / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
-    missing = [row["case"] for row in rows if row["status"] != "COMPARED"]
+    missing = [row["case"] for row in rows if row["status"] != "ADVISORY"]
     if missing:
-        print(f"\nNOT CAPTURED: {', '.join(missing)}", file=sys.stderr)
-    return 0
+        print(f"\nNOT CAPTURED ({'required' if args.require_captures else 'optional'}): {', '.join(missing)}",
+              file=sys.stderr)
+    return 1 if verdict_all == "FAIL" else 0
 
 
 if __name__ == "__main__":
