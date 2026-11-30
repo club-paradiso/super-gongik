@@ -18478,9 +18478,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			labels: [
 				"연가",
 				"연차",
-				"반가",
-				"오전반가",
-				"오후반가",
 				"annualleave"
 			]
 		},
@@ -18591,52 +18588,148 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			]
 		}
 	];
+	/**
+	* Half-day annual-leave notations (after normalization, without 오전/오후).
+	* The domain records only annual leave in the HALF_DAY unit (반일연가 2회 =
+	* 연가 1일, split at 14:00), so every notation here is annual leave.
+	*/
+	const HALF_DAY_ANNUAL_CORES = /* @__PURE__ */ new Set([
+		"반가",
+		"반차",
+		"반일연가",
+		"연가반일",
+		"반일연차",
+		"연차반일"
+	]);
+	const HALF_DAY_MARKERS = [
+		"반일",
+		"반차",
+		"반가"
+	];
+	/** Width, case, whitespace (incl. NBSP / zero-width) and punctuation. */
 	function normalizeLabel(value) {
-		return value.normalize("NFKC").trim().toLowerCase().replace(/[\s_\-./()[\]{}:]+/g, "");
+		return value.normalize("NFKC").toLowerCase().replace(/[\s\u200b-\u200d\u2060\ufeff_\-./()[\]{}:,~\u00b7\u318d\u119e\u30fb\u2027]+/g, "");
 	}
+	const LABELS = EVENT_TYPE_SYNONYMS.flatMap((candidate) => candidate.labels.map((label) => ({
+		type: candidate.type,
+		label,
+		normalized: normalizeLabel(label)
+	})));
+	function exactLabel(normalized) {
+		return LABELS.find((label) => label.normalized === normalized) ?? null;
+	}
+	/** Levels whose rows may be pre-selected for commit without the user. */
+	const AUTO_SELECTABLE_CLASSIFICATIONS = [
+		"EXACT",
+		"NORMALIZED",
+		"HALF_DAY_RECOGNIZED"
+	];
+	function isAutoSelectableClassification(level) {
+		return AUTO_SELECTABLE_CLASSIFICATIONS.includes(level);
+	}
+	const CONFIDENCE = {
+		EXACT: 1,
+		NORMALIZED: 1,
+		HALF_DAY_RECOGNIZED: 1,
+		USER_CONFIRMED: 1,
+		AMBIGUOUS: .5,
+		CONFLICTING: .3,
+		UNKNOWN: .35
+	};
+	function result(level, eventType, options = {}) {
+		return {
+			eventType,
+			level,
+			confidence: CONFIDENCE[level],
+			warnings: options.warnings ?? [],
+			halfDayHint: options.halfDayHint ?? false,
+			halfDayPart: options.halfDayHint ? options.halfDayPart ?? null : null
+		};
+	}
+	const typeLabel = (type) => SERVICE_EVENT_TYPE_LABELS[type];
+	/**
+	* Classify an event-type cell. Only a known label (as written or after
+	* normalization) or a known half-day annual-leave notation is trusted.
+	* Anything else is at most a blocked proposal: short fragments such as
+	* `휴가`, `연`, `가`, `병` are never matched against longer labels.
+	*/
 	function classifyEventType(value) {
-		const source = typeof value === "string" ? normalizeLabel(value) : "";
-		if (!source) return {
-			eventType: null,
-			confidence: 0,
-			warnings: [{
+		const raw = typeof value === "string" ? value.trim() : "";
+		if (!raw) return {
+			...result("UNKNOWN", null, { warnings: [{
 				code: "MISSING_EVENT_TYPE",
 				message: "복무/휴가 종류가 비어 있습니다."
-			}],
-			halfDayHint: false,
-			halfDayPart: null
+			}] }),
+			confidence: 0
 		};
-		const halfDayPart = source.includes("오전") ? "AM" : source.includes("오후") ? "PM" : null;
-		const labels = EVENT_TYPE_SYNONYMS.flatMap((candidate) => candidate.labels.map((label) => ({
-			type: candidate.type,
-			normalized: normalizeLabel(label)
-		})));
-		const exact = labels.find((label) => source === label.normalized);
-		if (exact) return {
-			eventType: exact.type,
-			confidence: 1,
-			warnings: [],
-			halfDayHint: source.includes("반가"),
+		const source = normalizeLabel(raw);
+		const hasAm = source.includes("오전");
+		const hasPm = source.includes("오후");
+		const halfDayPart = hasAm && !hasPm ? "AM" : hasPm && !hasAm ? "PM" : null;
+		const core = source.replace(/오전|오후/g, "");
+		if (hasAm && hasPm) return result("CONFLICTING", null, { warnings: [{
+			code: "CONFLICTING_EVENT_TYPE",
+			message: `오전과 오후가 함께 적혀 있어요('${raw}'). 원문을 확인해 주세요.`
+		}] });
+		if (HALF_DAY_ANNUAL_CORES.has(core)) return result("HALF_DAY_RECOGNIZED", "ANNUAL_LEAVE", {
+			halfDayHint: true,
 			halfDayPart
-		};
-		const partial = labels.filter((label) => label.normalized.length >= 2 && (source.includes(label.normalized) || label.normalized.includes(source))).sort((a, b) => b.normalized.length - a.normalized.length || a.type.localeCompare(b.type))[0];
-		if (partial) return {
-			eventType: partial.type,
-			confidence: .86,
-			warnings: [],
-			halfDayHint: source.includes("반가"),
-			halfDayPart
-		};
-		return {
-			eventType: null,
-			confidence: .35,
+		});
+		if (core === "반일") return result("AMBIGUOUS", "ANNUAL_LEAVE", {
+			halfDayHint: true,
+			halfDayPart,
 			warnings: [{
-				code: "UNRECOGNIZED_EVENT_TYPE",
-				message: `복무/휴가 종류 '${String(value)}'를 자동 분류하지 못했습니다.`
-			}],
-			halfDayHint: false,
-			halfDayPart: null
-		};
+				code: "AMBIGUOUS_EVENT_TYPE",
+				message: "'반일'만 적혀 있어 어떤 휴가의 반일인지 알 수 없어요. 반일 연가가 맞는지 확인해 주세요."
+			}]
+		});
+		const marker = HALF_DAY_MARKERS.find((item) => core.includes(item));
+		if (marker) {
+			const rest = exactLabel(core.split(marker).join(""));
+			if (rest?.type === "ANNUAL_LEAVE") return result("HALF_DAY_RECOGNIZED", "ANNUAL_LEAVE", {
+				halfDayHint: true,
+				halfDayPart
+			});
+			if (rest) return halfDayWithoutUnit(rest.type);
+		}
+		if (core !== source) {
+			const label = exactLabel(core);
+			if (label?.type === "ANNUAL_LEAVE") return result("AMBIGUOUS", "ANNUAL_LEAVE", {
+				halfDayHint: true,
+				halfDayPart,
+				warnings: [{
+					code: "AMBIGUOUS_EVENT_TYPE",
+					message: "오전·오후 표시는 있지만 반일 표기가 없어요. 반일 연가가 맞는지 확인해 주세요."
+				}]
+			});
+			if (label) return halfDayWithoutUnit(label.type);
+		}
+		const exact = LABELS.find((label) => label.label === raw);
+		if (exact) return result("EXACT", exact.type);
+		const normalized = exactLabel(source);
+		if (normalized) return result("NORMALIZED", normalized.type);
+		const contained = LABELS.filter((label) => label.normalized.length >= 2 && source.includes(label.normalized));
+		const maximal = contained.filter((label) => !contained.some((other) => other.normalized.length > label.normalized.length && other.normalized.includes(label.normalized)));
+		const types = [...new Set(maximal.map((label) => label.type))];
+		if (types.length === 1) return result("AMBIGUOUS", types[0], { warnings: [{
+			code: "AMBIGUOUS_EVENT_TYPE",
+			message: `정확한 종류 표기가 아니에요('${raw}'). ${typeLabel(types[0])}일 수 있으니 확인한 뒤 선택해 주세요.`
+		}] });
+		if (types.length > 1) return result("CONFLICTING", null, { warnings: [{
+			code: "CONFLICTING_EVENT_TYPE",
+			message: `여러 종류가 함께 적혀 있어요(${types.map(typeLabel).join("·")}). 하나를 골라 주세요.`
+		}] });
+		return result("UNKNOWN", null, { warnings: [{
+			code: "UNRECOGNIZED_EVENT_TYPE",
+			message: `복무/휴가 종류 '${raw}'를 자동 분류하지 못했습니다.`
+		}] });
+	}
+	/** A half-day mark on a type the domain cannot record in half days. */
+	function halfDayWithoutUnit(type) {
+		return result("AMBIGUOUS", type, { warnings: [{
+			code: "AMBIGUOUS_HALF_DAY",
+			message: `${typeLabel(type)}에는 반일 단위가 없어요. 사용 시간을 분으로 입력하거나 종류를 확인해 주세요.`
+		}] });
 	}
 
 //#endregion
@@ -18649,6 +18742,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	function timingFor(candidate) {
 		if (candidate.warnings.some((warning) => warning.code === "MIXED_DAY_AND_TIME")) return { error: "일과 시간이 섞여 있어 나눠서 입력해야 해요." };
+		if (!candidate.halfDay && candidate.durationDays === null && candidate.durationMinutes === null && !(candidate.startTime && candidate.endTime) && candidate.warnings.some((warning) => warning.code === "AMBIGUOUS_HALF_DAY")) return { error: "반일 단위가 없는 종류예요. 사용 시간을 분으로 입력해 주세요." };
 		if (candidate.halfDay) return {
 			timing: {
 				kind: "HALF_DAY",
@@ -19236,8 +19330,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			code: rawDate ? "UNRECOGNIZED_DATE" : "MISSING_DATE",
 			message: rawDate ? `날짜 '${cellToString(rawDate)}'를 해석하지 못했습니다.` : "날짜가 없습니다."
 		});
-		const classification = classifyEventType(mappedValue(row, mappings, "eventType"));
+		const rawEventType = mappedValue(row, mappings, "eventType");
+		const classification = classifyEventType(rawEventType);
 		warnings.push(...classification.warnings);
+		let classificationLevel = classification.level;
 		const durationHeader = findMappedHeader(mappings, "duration");
 		const rawDuration = mappedValue(row, mappings, "duration");
 		const quantity = parseQuantity(rawDuration, durationHeader);
@@ -19259,6 +19355,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않습니다. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`
 		});
 		const halfDayByFraction = durationDays === .5 && durationMinutes === null && classification.eventType === "ANNUAL_LEAVE";
+		if (classification.halfDayHint && !halfDayByFraction && (durationDays !== null || durationMinutes !== null)) {
+			classificationLevel = "CONFLICTING";
+			warnings.push({
+				code: "HALF_DAY_DURATION_CONFLICT",
+				message: `반일 표기('${cellToString(rawEventType)}')와 사용량('${cellToString(rawDuration)}')이 맞지 않아요. 어느 쪽이 맞는지 확인해 주세요.`
+			});
+		}
 		if (durationDays !== null && !Number.isInteger(durationDays) && !halfDayByFraction) warnings.push({
 			code: "AMBIGUOUS_DAY_FRACTION",
 			message: `${durationDays}일은 1일 근무시간 확인 없이 분 단위로 자동 변환하지 않습니다. 사용 분을 직접 확인해 주세요.`
@@ -19282,6 +19385,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return {
 			sourceRowIndex,
 			eventType: classification.eventType,
+			classification: classificationLevel,
+			sourceEventTypeLabel: cellToString(rawEventType) || null,
 			date,
 			allDay: !halfDay && (durationDays !== null && Number.isInteger(durationDays) || durationMinutes === null && !startTime && !endTime && !quantity.ambiguousNumber),
 			durationDays,
@@ -19302,6 +19407,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 //#region ../importer/src/preview.ts
 /** Rows carrying these warnings are never pre-selected for commit. */
 	const BLOCKING_WARNING_CODES = [
+		"AMBIGUOUS_EVENT_TYPE",
+		"CONFLICTING_EVENT_TYPE",
+		"HALF_DAY_DURATION_CONFLICT",
 		"AMBIGUOUS_HALF_DAY",
 		"AMBIGUOUS_DAY_FRACTION",
 		"AMBIGUOUS_NUMERIC_DURATION",
@@ -19377,7 +19485,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const candidate = normalizeEventRow(row, sourceRowIndex, mappings);
 			if (candidate.date && candidate.eventType) candidate.fingerprint = await fingerprintEventCandidate(candidate);
 			events.push(candidate);
-			if (!candidate.date || !candidate.eventType || candidate.confidence < .7 || candidate.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))) unresolvedRowIndexes.push(sourceRowIndex);
+			if (!candidate.date || !candidate.eventType || !isAutoSelectableClassification(candidate.classification) || candidate.confidence < .7 || candidate.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))) unresolvedRowIndexes.push(sourceRowIndex);
 		}
 		return {
 			batch,
@@ -19402,6 +19510,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		DUPLICATE_CONTENT: "같은 기록이 이미 있음",
 		CONFLICT: "기존 휴가와 겹침"
 	};
+	/** Warnings about the event type itself, answered once the user picks one. */
+	const TYPE_WARNING_CODES = [
+		"MISSING_EVENT_TYPE",
+		"UNRECOGNIZED_EVENT_TYPE",
+		"AMBIGUOUS_EVENT_TYPE",
+		"CONFLICTING_EVENT_TYPE"
+	];
 	/** Status of every candidate row against the records already stored. */
 	function rowStatuses(data, preview) {
 		const all = new Set(preview.events.map((event) => event.sourceRowIndex));
@@ -19418,11 +19533,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return statuses;
 	}
 	/**
-	* Rows selected by default: new, fully understood, with no undecidable
-	* overlap and no blocking warning. Anything else needs an explicit opt-in.
+	* Rows selected by default: new, fully understood (an exact, normalized or
+	* recognized half-day type), with no undecidable overlap and no blocking
+	* warning. Anything else needs an explicit opt-in.
 	*/
 	function defaultAcceptedRows(preview, statuses) {
-		return new Set(preview.events.filter((event) => event.date && event.eventType && statuses.get(event.sourceRowIndex)?.decision === "NEW" && !statuses.get(event.sourceRowIndex)?.message && !event.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))).map((event) => event.sourceRowIndex));
+		return new Set(preview.events.filter((event) => event.date && event.eventType && isAutoSelectableClassification(event.classification) && statuses.get(event.sourceRowIndex)?.decision === "NEW" && !statuses.get(event.sourceRowIndex)?.message && !event.warnings.some((warning) => BLOCKING_WARNING_CODES.includes(warning.code))).map((event) => event.sourceRowIndex));
 	}
 	/** Institution balance rows selected by default (confidence ≥ 0.7). */
 	function defaultAcceptedSnapshots(preview) {
@@ -19434,16 +19550,26 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const hasDurationOverride = Boolean(durationInput);
 		const durationMinutes = hasDurationOverride ? Number(durationInput) : candidate.durationMinutes;
 		const validDurationMinutes = durationMinutes !== null && durationMinutes !== void 0 && Number.isFinite(durationMinutes) && durationMinutes >= 0 ? durationMinutes : null;
+		const userType = override?.eventType || null;
+		let warnings = hasDurationOverride ? candidate.warnings.filter((warning) => !BLOCKING_WARNING_CODES.includes(warning.code)) : candidate.warnings;
+		if (userType) warnings = warnings.filter((warning) => !TYPE_WARNING_CODES.includes(warning.code));
 		const adjusted = {
 			...candidate,
 			date: override?.date ?? candidate.date,
 			eventType: override?.eventType === "" ? null : override?.eventType ?? candidate.eventType,
+			classification: userType ? "USER_CONFIRMED" : candidate.classification,
 			durationDays: hasDurationOverride ? null : candidate.durationDays,
 			durationMinutes: validDurationMinutes,
 			halfDay: hasDurationOverride ? false : candidate.halfDay,
-			warnings: hasDurationOverride ? candidate.warnings.filter((warning) => !BLOCKING_WARNING_CODES.includes(warning.code)) : candidate.warnings
+			warnings
 		};
-		if (adjusted.eventType !== "ANNUAL_LEAVE") adjusted.halfDay = false;
+		if (adjusted.eventType !== "ANNUAL_LEAVE" && adjusted.halfDay) {
+			adjusted.halfDay = false;
+			if (adjusted.durationMinutes === null && !adjusted.warnings.some((warning) => warning.code === "AMBIGUOUS_HALF_DAY")) adjusted.warnings = [...adjusted.warnings, {
+				code: "AMBIGUOUS_HALF_DAY",
+				message: "반일 단위는 연가에만 있어요. 사용 시간을 분으로 입력해 주세요."
+			}];
+		}
 		adjusted.allDay = !adjusted.halfDay && (adjusted.durationDays !== null && Number.isInteger(adjusted.durationDays) || adjusted.durationMinutes === null && !adjusted.startTime && !adjusted.endTime);
 		adjusted.fingerprint = adjusted.date && adjusted.eventType ? await fingerprintEventCandidate(adjusted) : null;
 		return adjusted;

@@ -608,6 +608,12 @@ export function RecordImportPanel({
                           {candidate.warnings[0]?.message}
                         </span>
                       ) : null}
+                      {candidate.sourceEventTypeLabel &&
+                      candidate.classification !== "EXACT" ? (
+                        <small>
+                          원문 종류: {candidate.sourceEventTypeLabel}
+                        </small>
+                      ) : null}
                       {candidate.durationDays !== null ? (
                         <small>원문 일수: {candidate.durationDays}일</small>
                       ) : null}

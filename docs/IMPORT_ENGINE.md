@@ -95,6 +95,14 @@ Initial deterministic mappings include:
 
 Unknown labels remain unresolved. They are not coerced to a nearby category.
 
+Every event row carries a classification level (`EXACT`, `NORMALIZED`, `HALF_DAY_RECOGNIZED`, `AMBIGUOUS`, `CONFLICTING`, `UNKNOWN`, `USER_CONFIRMED`) and the original cell text. Only the first three are pre-selected:
+
+- Short fragments (`휴가`, `연`, `가`, `병`) are never matched against longer labels; they stay `UNKNOWN`.
+- A cell that merely contains one known label (`개인 연가`) is `AMBIGUOUS`: the type is proposed but the row is not pre-selected. A cell naming several types (`연가/병가`) is `CONFLICTING` and gets no type.
+- Half-day annual-leave notations (`반가`, `반차`, `반일연가`, `연가(반일)`, `반일연차`, each optionally with `오전`/`오후`) become the HALF_DAY unit. A bare `반일`, `오전연가`, or a half-day mark on a type without a half-day unit (`병가(반일)`) is blocked; the latter is never committed as a whole day without minutes.
+- A half-day label whose duration column says something else (`반가` + `1일` or `4시간`) is `CONFLICTING`.
+- Choosing a type in the preview marks the row `USER_CONFIRMED`.
+
 ## Import metadata
 
 Confirmed events should copy the commit-plan metadata into `service_event.metadata`:

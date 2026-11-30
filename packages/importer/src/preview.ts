@@ -1,6 +1,6 @@
 import { createId } from "@super-gongik/domain";
 
-import { classifyEventType } from "./classify";
+import { classifyEventType, isAutoSelectableClassification } from "./classify";
 import { fingerprintEventCandidate } from "./fingerprint";
 import { assessColumnMappings, findMappedHeader, mapColumns } from "./mapping";
 import { normalizeEventRow, parseDateCell, parseQuantity } from "./normalize";
@@ -19,6 +19,9 @@ import type {
 
 /** Rows carrying these warnings are never pre-selected for commit. */
 export const BLOCKING_WARNING_CODES: readonly ImportWarningCode[] = [
+  "AMBIGUOUS_EVENT_TYPE",
+  "CONFLICTING_EVENT_TYPE",
+  "HALF_DAY_DURATION_CONFLICT",
   "AMBIGUOUS_HALF_DAY",
   "AMBIGUOUS_DAY_FRACTION",
   "AMBIGUOUS_NUMERIC_DURATION",
@@ -156,6 +159,7 @@ export async function buildImportPreview(
     if (
       !candidate.date ||
       !candidate.eventType ||
+      !isAutoSelectableClassification(candidate.classification) ||
       candidate.confidence < 0.7 ||
       candidate.warnings.some((warning) =>
         BLOCKING_WARNING_CODES.includes(warning.code),
