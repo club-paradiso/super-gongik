@@ -77,6 +77,23 @@ describe("a second account on a shared device", () => {
   });
 });
 
+describe("devices that were syncing before ownership was recorded", () => {
+  it("record the owner on their next successful sync, so a later account is warned", async () => {
+    const { device, storage } = await sharedDevice();
+    await storage.removeItem("super-gongik:sync-owner:v1"); // pre-upgrade state
+    const a = device.signIn("user-a");
+    await a.init();
+    await a.sync();
+    device.signOut();
+    const b = device.signIn("user-b");
+    await b.init();
+    const preview = await b.previewEnable();
+    expect(preview.kind === "READY" && preview.localOwner).toBe(
+      "OTHER_ACCOUNT",
+    );
+  });
+});
+
 describe("controls", () => {
   it("guest records (never synced) are offered to the account as a normal upload preview", async () => {
     const server = createMemorySyncServer();

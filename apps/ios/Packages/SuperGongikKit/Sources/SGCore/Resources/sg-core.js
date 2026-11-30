@@ -10236,6 +10236,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 				state.lastSyncedAt = now().toISOString();
 				await options.state.save(state);
+				await options.documentOwner?.set(options.userId).catch(() => void 0);
 				setStatus({
 					phase: "IDLE",
 					block: null,

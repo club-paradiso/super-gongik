@@ -661,6 +661,10 @@ export function createSyncEngine(options: SyncEngineOptions) {
 
       state.lastSyncedAt = now().toISOString();
       await options.state.save(state);
+      // The local records are this account's (also for devices that were
+      // syncing before ownership was recorded). Best effort: a failure here
+      // must not fail a completed sync.
+      await options.documentOwner?.set(options.userId).catch(() => undefined);
       setStatus({
         phase: "IDLE",
         block: null,
