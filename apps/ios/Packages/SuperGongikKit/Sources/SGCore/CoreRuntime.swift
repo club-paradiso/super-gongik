@@ -51,7 +51,12 @@ public actor CoreRuntime {
 
     /// - Parameter storage: where the document lives. Pass `nil` for a runtime
     ///   that only evaluates pure functions (tests, previews).
-    public init(storage: (any KeyValueStoring)?, cloud: CoreCloudServices? = nil, bundle: Bundle? = nil) throws {
+    /// - Parameter installation: this installation's id for writer-lineage
+    ///   binding (SG-SYNC-01); `nil` installs no `installationId` host function.
+    public init(
+        storage: (any KeyValueStoring)?, cloud: CoreCloudServices? = nil,
+        installation: (any InstallationIdentifying)? = KeychainInstallationIdentity(), bundle: Bundle? = nil
+    ) throws {
         let bundle = bundle ?? Bundle.module
         let queue = DispatchSerialQueue(label: "app.supergongik.core", qos: .userInitiated)
         let (events, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(16))
@@ -61,7 +66,8 @@ public actor CoreRuntime {
         let built: Result<(JSContext, JSValue, String), Error> = queue.sync {
             Result {
                 try CoreRuntime.makeContext(
-                    storage: storage, cloud: cloud, queue: queue, events: continuation, bundle: bundle)
+                    storage: storage, cloud: cloud, installation: installation, queue: queue, events: continuation,
+                    bundle: bundle)
             }
         }
         let (context, core, version) = try built.get()
@@ -75,8 +81,8 @@ public actor CoreRuntime {
     }
 
     private static func makeContext(
-        storage: (any KeyValueStoring)?, cloud: CoreCloudServices?, queue: DispatchSerialQueue,
-        events: AsyncStream<Data>.Continuation, bundle: Bundle
+        storage: (any KeyValueStoring)?, cloud: CoreCloudServices?, installation: (any InstallationIdentifying)?,
+        queue: DispatchSerialQueue, events: AsyncStream<Data>.Continuation, bundle: Bundle
     ) throws -> (JSContext, JSValue, String) {
         guard let context = JSContext() else { throw CoreError.javaScript("JSContext unavailable") }
         context.name = "SUPER-GONGIK core"
@@ -86,6 +92,7 @@ public actor CoreRuntime {
         }
         var hostObject = NativeHost.make(storage: storage)
         hostObject.merge(CloudHost.make(cloud: cloud, queue: queue, events: events)) { current, _ in current }
+        hostObject.merge(NativeHost.installation(installation)) { current, _ in current }
         context.setObject(hostObject, forKeyedSubscript: "__sgHost" as NSString)
 
         for name in ["sg-shims", "sg-core"] {
