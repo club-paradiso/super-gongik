@@ -36,6 +36,11 @@ const SHELL_EXTRAS = [
   "/brand-mark.png",
 ];
 const BUILD_ASSET_SET = new Set(BUILD_ASSETS);
+// One stored representation per URL. Next.js answers pages with
+// `Vary: rsc, next-router-*, Accept-Encoding`; WebKit applies Vary when
+// matching and then misses entries Chromium finds (LIB-PWA-07), so every
+// lookup ignores it.
+const MATCH = { ignoreVary: true };
 const ASSET_REFERENCE =
   /(?:\/_next\/)?static\/(?:chunks|media|css)\/[A-Za-z0-9_.~%-]+(?:\/[A-Za-z0-9_.~%-]+)*\.(?:js|mjs|css|woff2?)/g;
 
@@ -62,7 +67,7 @@ function referencedAssets(html) {
 }
 
 async function fromAnyCache(pathname) {
-  return caches.match(absolute(pathname), { ignoreSearch: true });
+  return caches.match(absolute(pathname), { ...MATCH, ignoreSearch: true });
 }
 
 async function download(pathname, reload) {
@@ -175,11 +180,11 @@ self.addEventListener("activate", (event) => {
 
 async function status() {
   const cache = await caches.open(PRECACHE);
-  const stored = await cache.match(absolute(MANIFEST_KEY));
+  const stored = await cache.match(absolute(MANIFEST_KEY), MATCH);
   if (!stored) return { version: VERSION, ready: false, assets: 0 };
   const manifest = await stored.json();
   const present = await Promise.all(
-    manifest.entries.map((pathname) => cache.match(absolute(pathname))),
+    manifest.entries.map((pathname) => cache.match(absolute(pathname), MATCH)),
   );
   return {
     version: VERSION,
@@ -228,7 +233,10 @@ function offlinePage() {
 async function handleNavigation(request, url) {
   const page = url.pathname.replace(/\/+$/, "") || "/";
   if (SHELL_PAGES.includes(page)) {
-    const cached = await caches.match(absolute(page), { cacheName: PRECACHE });
+    const cached = await caches.match(absolute(page), {
+      ...MATCH,
+      cacheName: PRECACHE,
+    });
     if (cached) return cached;
   }
   try {
@@ -256,6 +264,7 @@ async function handleBuildAsset(request, url) {
 
 async function handleShellExtra(request, url) {
   const cached = await caches.match(absolute(url.pathname), {
+    ...MATCH,
     cacheName: PRECACHE,
   });
   if (cached) return cached;

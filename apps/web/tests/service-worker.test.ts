@@ -49,13 +49,28 @@ type Handler = (event: Record<string, unknown>) => void;
 function response(
   body: string,
   status = 200,
-  extra: { redirected?: boolean } = {},
+  extra: { redirected?: boolean; vary?: string } = {},
 ) {
-  const value = new Response(body, { status });
+  const value = new Response(body, {
+    status,
+    headers: extra.vary ? { Vary: extra.vary } : {},
+  });
   Object.defineProperty(value, "type", { value: "basic" });
   if (extra.redirected)
     Object.defineProperty(value, "redirected", { value: true });
   return value;
+}
+
+// Like WebKit (LIB-PWA-07): a stored response with a Vary header is only
+// found when the lookup passes `ignoreVary`. The worker keeps one
+// representation per URL, so it must always pass it.
+function visible(
+  hit: Response | undefined,
+  options: { ignoreVary?: boolean },
+): Response | undefined {
+  if (!hit) return undefined;
+  if (hit.headers.has("vary") && !options.ignoreVary) return undefined;
+  return hit.clone();
 }
 
 function createCacheStorage() {
@@ -73,10 +88,12 @@ function createCacheStorage() {
       },
       async match(
         request: string | Request,
-        options: { ignoreSearch?: boolean } = {},
+        options: { ignoreSearch?: boolean; ignoreVary?: boolean } = {},
       ) {
-        const hit = store.get(keyOf(request, options.ignoreSearch));
-        return hit ? hit.clone() : undefined;
+        return visible(
+          store.get(keyOf(request, options.ignoreSearch)),
+          options,
+        );
       },
       async keys() {
         return [...store.keys()].map((url) => new Request(url));
@@ -97,15 +114,22 @@ function createCacheStorage() {
     },
     async match(
       request: string | Request,
-      options: { ignoreSearch?: boolean; cacheName?: string } = {},
+      options: {
+        ignoreSearch?: boolean;
+        ignoreVary?: boolean;
+        cacheName?: string;
+      } = {},
     ) {
       const names = options.cacheName
         ? [options.cacheName]
         : [...stores.keys()];
       for (const name of names) {
         const store = stores.get(name);
-        const hit = store?.get(keyOf(request, options.ignoreSearch));
-        if (hit) return hit.clone();
+        const hit = visible(
+          store?.get(keyOf(request, options.ignoreSearch)),
+          options,
+        );
+        if (hit) return hit;
       }
       return undefined;
     },
@@ -121,8 +145,11 @@ function defaultNetwork(
     const override = overrides[url.pathname];
     if (override === "fail") throw new TypeError("network down");
     if (override) return override;
-    if (url.pathname === "/") return response(HOME_HTML);
-    if (url.pathname === "/privacy") return response(PRIVACY_HTML);
+    // Next.js varies pages on its router headers and Accept-Encoding.
+    const vary = "rsc, next-router-state-tree, Accept-Encoding";
+    if (url.pathname === "/") return response(HOME_HTML, 200, { vary });
+    if (url.pathname === "/privacy")
+      return response(PRIVACY_HTML, 200, { vary });
     if (ASSETS.includes(url.pathname) || EXTRAS.includes(url.pathname)) {
       return response(`body of ${url.pathname}`);
     }

@@ -179,7 +179,10 @@ async function runColdStart(engine) {
   await onboard(session.page);
   await waitForController(session.page);
   const status = await precacheReady(session.page);
-  assert.ok(status && status.ready, `${engine}: precache not ready`);
+  assert.ok(
+    status && status.ready,
+    `${engine}: precache not ready: ${JSON.stringify(status)}`,
+  );
   step(
     "online first visit",
     `worker ${status.version}, ${status.assets} assets`,
@@ -290,7 +293,16 @@ async function runUpdate(engine) {
   await sheet.getByRole("button", { name: "닫기" }).click();
   await sheet.waitFor({ state: "hidden" });
   await apply.waitFor({ state: "visible" });
-  assert.equal(await apply.isEnabled(), true);
+  // The editor reports "no unsaved input" when it unmounts; give the
+  // re-render a moment instead of sampling the button once.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".update-banner__apply")].some(
+        (button) => !button.disabled,
+      ),
+    null,
+    { timeout: 10_000 },
+  );
   await shot(page, engine, "update-ready");
   await Promise.all([
     page.waitForEvent("load", { timeout: 60_000 }),
