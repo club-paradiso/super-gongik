@@ -1,0 +1,106 @@
+name: 베타 버그 제보
+description: 슈퍼공익 베타에서 이상한 동작을 알려 주세요. 이 글은 누구나 볼 수 있어요.
+title: "[베타 버그] "
+labels: ["beta", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **개인정보를 적지 마세요.** 이름, 연락처, 복무기관 이름, 실제 소집일·소집해제일, 계좌, 사진, 백업 파일은 올리지 마세요.
+        날짜가 필요하면 "3월 중순"처럼 바꿔 쓰거나 예시 날짜를 쓰세요. 화면 사진은 개인 정보를 가린 뒤에만 올려 주세요.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 기기
+      options:
+        - iPhone
+        - iPad
+        - Android 휴대폰
+        - 컴퓨터
+        - 기타
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS와 브라우저 버전
+      placeholder: "예: iOS 18.5 Safari / Android 15 Chrome 138"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 어떻게 열었나요?
+      options:
+        - 홈 화면에 추가한 앱 아이콘
+        - 브라우저 탭
+        - 카카오톡·네이버 등 앱 안의 브라우저
+        - 모르겠음
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: 인터넷 연결
+      options:
+        - 연결됨
+        - 끊김(비행기 모드 등)
+        - 불안정
+        - 모르겠음
+  - type: dropdown
+    id: area
+    attributes:
+      label: 어느 부분인가요?
+      options:
+        - 처음 설정(온보딩)
+        - 홈
+        - 캘린더·기록 추가/수정/삭제
+        - 연가 내역
+        - 급여
+        - 백업·복원
+        - 파일 가져오기
+        - 설치·업데이트
+        - 기타
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 무엇을 했나요? (순서대로)
+      placeholder: |
+        1. 캘린더에서 기록 추가
+        2. 반가 선택 후 저장
+        3. 앱을 닫고 다시 열기
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 어떻게 될 줄 알았나요?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제로는 어떻게 됐나요?
+      description: 화면에 나온 안내 문구를 그대로 적어 주면 가장 좋아요.
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: 기록이 사라지거나 바뀌었나요?
+      options:
+        - 아니요
+        - 예, 일부 기록이 사라짐
+        - 예, 숫자(연가·급여)가 이상함
+        - 모르겠음
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 확인
+      options:
+        - label: 이 글에 이름·연락처·기관명·실제 날짜·계좌 같은 개인정보가 없어요.
+          required: true
