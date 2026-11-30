@@ -637,6 +637,8 @@ function EnableFlow({
   const [preview, setPreview] = useState<EnablePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Records synced with another account need an explicit yes (SG-PRIV-04).
+  const [otherAccountConfirmed, setOtherAccountConfirmed] = useState(false);
 
   async function load() {
     setBusy(true);
@@ -664,10 +666,19 @@ function EnableFlow({
     setNotice("");
     let result;
     try {
-      result = await cloud.enable(preview);
+      result = await cloud.enable(preview, {
+        otherAccountData: otherAccountConfirmed,
+      });
     } catch {
       setError(
         "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+      );
+      setBusy(false);
+      return;
+    }
+    if (result.kind === "CONFIRMATION_REQUIRED") {
+      setNotice(
+        "이 기기의 기록은 다른 계정과 동기화하던 기록이에요. 이 계정에 올리려면 아래 확인란을 선택해 주세요. 아무것도 올리지 않았어요.",
       );
       setBusy(false);
       return;
@@ -792,8 +803,37 @@ function EnableFlow({
           주세요.
         </p>
       ) : null}
+      {preview.localOwner === "OTHER_ACCOUNT" ? (
+        <div className="issue-list issue-list--warning" role="alert">
+          <p>
+            <strong>
+              이 기기의 기록 {preview.localRecords}건은 이 기기에서 다른
+              계정으로 동기화하던 기록이에요.
+            </strong>{" "}
+            함께 쓰는 기기라면 다른 사람의 기록일 수 있어요. 동기화를 켜면 이
+            기록이 지금 로그인한 계정의 클라우드에 올라가요.
+          </p>
+          <label className="restore-check">
+            <input
+              checked={otherAccountConfirmed}
+              onChange={(event) =>
+                setOtherAccountConfirmed(event.target.checked)
+              }
+              type="checkbox"
+            />
+            <span>내 기록이 맞고, 이 계정에 올리는 데 동의해요.</span>
+          </label>
+        </div>
+      ) : null}
       <div className="backup-actions">
-        <Button disabled={busy} onClick={() => void confirm()} type="button">
+        <Button
+          disabled={
+            busy ||
+            (preview.localOwner === "OTHER_ACCOUNT" && !otherAccountConfirmed)
+          }
+          onClick={() => void confirm()}
+          type="button"
+        >
           동기화 켜기
         </Button>
         <Button onClick={() => setPreview(null)} type="button" variant="ghost">

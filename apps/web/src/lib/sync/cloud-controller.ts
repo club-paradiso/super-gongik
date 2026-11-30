@@ -1,6 +1,7 @@
 import {
   createSyncEngine,
   createSyncScheduler,
+  createDocumentOwnerStore,
   createSyncStateStore,
   type ConflictResolution,
   type EnablePreview,
@@ -211,6 +212,8 @@ export function createCloudController(options: CloudControllerOptions) {
       store: options.store,
       transport: auth.transport(session.userId),
       state: createSyncStateStore(options.storage, session.userId),
+      // Which account the local records belong to (02-B, SG-PRIV-04).
+      documentOwner: createDocumentOwnerStore(options.storage),
       now: options.now,
       lock: options.syncLock,
       diagnostics: (event) =>
@@ -409,6 +412,7 @@ export function createCloudController(options: CloudControllerOptions) {
      */
     async enable(
       preview: EnablePreview | SyncRestricted,
+      confirmations: { otherAccountData?: boolean } = {},
     ): Promise<EnableResult | SyncRestricted> {
       if (restricted || preview.kind === "SYNC_RESTRICTED") {
         return SYNC_RESTRICTED;
@@ -419,7 +423,7 @@ export function createCloudController(options: CloudControllerOptions) {
           : state.accountSession;
       const current = expected ? forAccount(expected) : null;
       if (!current) return { kind: "STALE_PREVIEW", reason: "ACCOUNT" };
-      return current.enable(preview);
+      return current.enable(preview, confirmations);
     },
 
     syncNow: async (): Promise<SyncStatus> => {

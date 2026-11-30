@@ -1,6 +1,7 @@
 import {
   STORAGE_KEYS,
   createMemoryStorage,
+  createDocumentOwnerStore,
   createSyncEngine,
   createSyncStateStore,
   createUserDataRepository,
@@ -110,6 +111,7 @@ export function installation(
         store,
         transport: server.transport(userId),
         state: createSyncStateStore(storage, userId),
+        documentOwner: createDocumentOwnerStore(storage),
         now: time.now,
         lock: options.syncLock,
         diagnostics: (event) => diagnostics.push(event),

@@ -9902,6 +9902,24 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 	}
+	/**
+	* Which account the local document was last synced with (OPERATION
+	* LIBERATION 02-B, SG-PRIV-04). Device-level, next to the per-account
+	* checkpoints and never inside the document or a backup. A wipe of the
+	* device's data removes it (it starts with the app key prefix).
+	*/
+	const DOCUMENT_OWNER_KEY = "super-gongik:sync-owner:v1";
+	function createDocumentOwnerStore(storage) {
+		return {
+			async get() {
+				const value = await storage.getItem(DOCUMENT_OWNER_KEY);
+				return value && value.length > 0 ? value : null;
+			},
+			async set(userId) {
+				await storage.setItem(DOCUMENT_OWNER_KEY, userId);
+			}
+		};
+	}
 
 //#endregion
 //#region ../domain/src/sync/transport.ts
@@ -10357,6 +10375,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}).length;
 			const localHas = hasUserData(local);
 			const remoteHas = remoteRecords > 0;
+			const owner = await options.documentOwner?.get() ?? null;
+			const localOwner = owner === null || !localHas ? "NONE" : owner === options.userId ? "THIS_ACCOUNT" : "OTHER_ACCOUNT";
 			emit({
 				kind: "enable-preview",
 				reason: "preview",
@@ -10386,7 +10406,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				downloads,
 				uploads,
 				conflicts,
-				counts
+				counts,
+				localOwner
 			};
 		}
 		return {
@@ -10422,15 +10443,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* the causal rules (conflicts are surfaced, never auto-picked) and
 			* uploads what the cloud lacks.
 			*/
-			enable(preview) {
+			enable(preview, confirmations = {}) {
 				return exclusive(async () => {
 					if (preview.kind !== "READY") return { kind: "NOT_READY" };
+					if (preview.localOwner === "OTHER_ACCOUNT" && confirmations.otherAccountData !== true) return { kind: "CONFIRMATION_REQUIRED" };
 					const evidence = preview.evidence;
 					if (evidence.userId !== options.userId || evidence.sessionId !== sessionId) return {
 						kind: "STALE_PREVIEW",
 						reason: "ACCOUNT"
 					};
-					if ((await latestData()).documentRevision !== evidence.localRevision) return {
+					const local = await latestData();
+					if (local.documentRevision !== evidence.localRevision) return {
+						kind: "STALE_PREVIEW",
+						reason: "LOCAL"
+					};
+					const owner = await options.documentOwner?.get() ?? null;
+					if (preview.localOwner !== "OTHER_ACCOUNT" && owner !== null && owner !== options.userId && hasUserData(local)) return {
 						kind: "STALE_PREVIEW",
 						reason: "LOCAL"
 					};
@@ -10444,6 +10472,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						generation: evidence.generation,
 						now: now().toISOString()
 					}));
+					await options.documentOwner?.set(options.userId);
 					return {
 						kind: "ENABLED",
 						status: await runSync("enable")
@@ -19820,6 +19849,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				store: options.store,
 				transport: auth.transport(session.userId),
 				state: createSyncStateStore(options.storage, session.userId),
+				documentOwner: createDocumentOwnerStore(options.storage),
 				now: options.now,
 				lock: options.syncLock,
 				diagnostics: (event) => set({ diagnostics: [event, ...state.diagnostics].slice(0, DIAGNOSTIC_LIMIT) })
@@ -19978,7 +20008,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			* stale one (`STALE_PREVIEW`); the UI then shows a fresh preview for the
 			* user to approve. After a sign-out or switch the preview is stale.
 			*/
-			async enable(preview) {
+			async enable(preview, confirmations = {}) {
 				if (restricted || preview.kind === "SYNC_RESTRICTED") return SYNC_RESTRICTED;
 				const expected = preview.kind === "READY" ? preview.evidence.sessionId : state.accountSession;
 				const current = expected ? forAccount(expected) : null;
@@ -19986,7 +20016,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					kind: "STALE_PREVIEW",
 					reason: "ACCOUNT"
 				};
-				return current.enable(preview);
+				return current.enable(preview, confirmations);
 			},
 			syncNow: async () => {
 				const current = requireEngine();
