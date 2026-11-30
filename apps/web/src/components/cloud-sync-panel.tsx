@@ -34,6 +34,7 @@ import {
   describePreview,
   formatBytes,
   formatTime,
+  SYNC_RESTRICTED_NOTICE,
   syncLabel,
 } from "@/lib/sync-copy";
 
@@ -66,6 +67,7 @@ export function SyncStatusChip({
 export function PrivacyLine() {
   const { state } = useCloud();
   const syncing =
+    !state.restricted &&
     state.phase === "SIGNED_IN" &&
     state.sync !== null &&
     state.sync.phase !== "DISABLED";
@@ -112,6 +114,14 @@ export function CloudSyncPanel({
       <p className={`sync-line sync-line--${label.tone}`} role="status">
         {label.text}
       </p>
+      {state.restricted ? (
+        <ul
+          className="issue-list issue-list--warning"
+          data-testid="cloud-sync-restricted"
+        >
+          <li>{SYNC_RESTRICTED_NOTICE}</li>
+        </ul>
+      ) : null}
       {state.phase === "SIGNED_IN" ? (
         // Keyed by sign-in session: a sign-out or an account switch (e.g. in
         // another tab) drops every open confirmation, preview and pending
@@ -330,7 +340,7 @@ function SignedIn({
           : "소셜 계정으로 로그인됨"}
       </p>
 
-      {!enabled ? (
+      {state.restricted ? null : !enabled ? (
         <EnableFlow session={session} />
       ) : (
         <>
@@ -391,7 +401,11 @@ function SignedIn({
       )}
 
       {onRestoreBackup ? (
-        <CloudBackups onRestore={onRestoreBackup} session={session} />
+        <CloudBackups
+          allowUpload={!state.restricted}
+          onRestore={onRestoreBackup}
+          session={session}
+        />
       ) : null}
 
       {message ? (
@@ -503,7 +517,9 @@ function EnableFlow({
     setBusy(true);
     setError("");
     try {
-      setPreview(await cloud.previewEnable());
+      const next = await cloud.previewEnable();
+      // RESTRICTED builds never render this flow; keep the type honest.
+      setPreview(next.kind === "SYNC_RESTRICTED" ? null : next);
     } catch {
       setError(
         "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
@@ -867,9 +883,12 @@ function ConflictList({
 }
 
 function CloudBackups({
+  allowUpload,
   onRestore,
   session,
 }: {
+  /** False while sync is RESTRICTED: list, download and delete only. */
+  allowUpload: boolean;
   onRestore: (text: string, label: string) => void;
   session: string;
 }) {
@@ -905,28 +924,34 @@ function CloudBackups({
         보관해요. 복원은 파일 복원과 같은 미리보기를 거쳐요.
       </p>
       <div className="backup-actions">
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void task(async () => {
-              const result = await cloud.uploadBackup(session);
-              if (isAccountChanged(result)) {
-                setMessage(ACCOUNT_CHANGED_MESSAGE);
-              } else if (result.kind === "OK") {
-                setMessage("클라우드에 백업을 올렸어요.");
-                setBackups(await cloud.listBackups());
-              } else {
-                setMessage(
-                  "클라우드 데이터가 삭제된 뒤라 올리지 않았어요. 동기화 상태를 먼저 확인해 주세요.",
-                );
-              }
-            })
-          }
-          type="button"
-          variant="outline"
-        >
-          지금 클라우드에 백업
-        </Button>
+        {allowUpload ? (
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void task(async () => {
+                const result = await cloud.uploadBackup(session);
+                if (isAccountChanged(result)) {
+                  setMessage(ACCOUNT_CHANGED_MESSAGE);
+                } else if (result.kind === "SYNC_RESTRICTED") {
+                  setMessage(
+                    "클라우드 동기화를 잠시 멈춰 백업을 올리지 않았어요.",
+                  );
+                } else if (result.kind === "OK") {
+                  setMessage("클라우드에 백업을 올렸어요.");
+                  setBackups(await cloud.listBackups());
+                } else {
+                  setMessage(
+                    "클라우드 데이터가 삭제된 뒤라 올리지 않았어요. 동기화 상태를 먼저 확인해 주세요.",
+                  );
+                }
+              })
+            }
+            type="button"
+            variant="outline"
+          >
+            지금 클라우드에 백업
+          </Button>
+        ) : null}
         <Button
           disabled={busy}
           onClick={() => void refresh()}

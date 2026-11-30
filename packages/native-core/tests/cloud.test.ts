@@ -1,3 +1,4 @@
+import { syncLabel } from "@/lib/sync-copy";
 import {
   createProfile,
   createServiceEvent,
@@ -131,7 +132,11 @@ async function postgrest(request: HttpRequest): Promise<HttpResponse> {
 const devices: Array<{ stop(): void }> = [];
 
 /** A native installation: store + cloud wired to a fake host. */
-function makeDevice(name: string, userId: string) {
+function makeDevice(
+  name: string,
+  userId: string,
+  options: { syncEnabled?: boolean } = {},
+) {
   const storage = createMemoryStorage({});
   let n = 0;
   const createId = () => `${name}-${++n}`;
@@ -161,6 +166,10 @@ function makeDevice(name: string, userId: string) {
     log: () => undefined,
     ...{
       cloudConfigured: () => true,
+      // These tests exercise sync itself; the containment test passes false.
+      ...(options.syncEnabled === false
+        ? {}
+        : { cloudSyncEnabled: () => true }),
       cloudBaseURL: () => "https://project.supabase.co",
       cloudAnonKey: () => "anon",
       authHasStoredSession: () => signedIn,
@@ -292,6 +301,31 @@ describe("native cloud path", { timeout: 30_000 }, () => {
     expect(tablet.data().profile?.id).toBe(phone.data().profile!.id);
     expect(tablet.data().events.map((event) => event.id)).toEqual(
       phone.data().events.map((event) => event.id),
+    );
+  });
+
+  it("is RESTRICTED when the host does not enable sync (02-A containment)", async () => {
+    const device = makeDevice("restricted", "user-r", { syncEnabled: false });
+    await device.store.load();
+    const controller = device.cloud.controller;
+    await controller.start();
+    expect(controller.getState()).toMatchObject({
+      phase: "GUEST",
+      restricted: true,
+    });
+    expect(await controller.sendCode("r@example.com")).toBe(true);
+    expect(await controller.verifyCode("123456")).toBe(true);
+    expect(controller.getState()).toMatchObject({
+      phase: "SIGNED_IN",
+      restricted: true,
+    });
+    const preview = await device.cloud.preview();
+    expect(preview).toEqual({ kind: "SYNC_RESTRICTED" });
+    expect(await device.cloud.enable(preview)).toEqual({
+      kind: "SYNC_RESTRICTED",
+    });
+    expect(syncLabel(controller.getState()).text).toBe(
+      "동기화 일시 중지 · 이 기기에 저장됨",
     );
   });
 

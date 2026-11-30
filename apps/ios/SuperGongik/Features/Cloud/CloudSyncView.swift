@@ -171,7 +171,14 @@ struct CloudSyncView: View {
     @ViewBuilder
     private func signedIn(_ view: CloudModel.View) -> some View {
         let sync = view.state.sync
-        if let block = sync?.block {
+        if view.state.restricted == true {
+            // 02-A containment: no enable, no sync; backups can still be
+            // listed, downloaded and deleted, and cloud data deleted, below.
+            Section {
+                SGNotice(.warning, title: "클라우드 동기화를 잠시 멈췄어요.",
+                         message: "이 기기의 기록은 그대로 저장되고, 지운 것도 없어요. 클라우드에 있는 백업을 내려받거나 클라우드 데이터를 지울 수 있어요.")
+            }
+        } else if let block = sync?.block {
             Section { blockNotice(block.reason, view) }
         } else if sync == nil || sync?.phase == "DISABLED" {
             Section {
@@ -282,10 +289,12 @@ struct CloudSyncView: View {
                         .accessibilityLabel("이 클라우드 백업 지우기")
                 }
             }
-            Button("지금 클라우드에 백업") {
-                Task {
-                    note = await cloud.uploadBackup() ? "클라우드에 백업했어요." : "클라우드에 백업하지 못했어요."
-                    await reloadBackups()
+            if cloud.view?.state.restricted != true {
+                Button("지금 클라우드에 백업") {
+                    Task {
+                        note = await cloud.uploadBackup() ? "클라우드에 백업했어요." : "클라우드에 백업하지 못했어요."
+                        await reloadBackups()
+                    }
                 }
             }
         } header: {

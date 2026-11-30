@@ -7,6 +7,7 @@ import { getCloudController } from "@/lib/sync/cloud";
 
 const SERVER_STATE: CloudState = {
   phase: "UNCONFIGURED",
+  restricted: false,
   email: null,
   userId: null,
   accountSession: null,

@@ -16,6 +16,9 @@ final class FakeCloud: CoreCloudServices, @unchecked Sendable {
     var paths: [String] = []
 
     var isConfigured: Bool { true }
+    /// The enable test needs sync allowed; the containment test turns it off.
+    var allowSync = true
+    var syncEnabled: Bool { allowSync }
     var baseURL: String { "https://project.supabase.co" }
     var anonKey: String { "anon" }
     var hasStoredSession: Bool { lock.withLock { signedIn } }
@@ -104,5 +107,29 @@ struct CloudBridgeTests {
         _ = try await runtime.cloud("cloudSignOut")
         let afterSignOut = try await runtime.cloud("cloudDeleteData", [session])
         #expect(afterSignOut["kind"]?.stringValue == "ACCOUNT_CHANGED", "a stale session cannot act")
+    }
+
+    @Test("credentials alone keep sync RESTRICTED: sign-in works, nothing is uploaded")
+    func restrictedByDefault() async throws {
+        let fake = FakeCloud()
+        fake.allowSync = false
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sg-cloud-\(UUID().uuidString)")
+        let runtime = try CoreRuntime(storage: try FileKeyValueStore(directory: directory), cloud: fake)
+        _ = try await runtime.open()
+        _ = try await runtime.run("createProfile", [.object([
+            "callUpDate": .string("2026-05-04"), "expectedDischargeDate": .string("2028-02-03"),
+        ])])
+        _ = try await runtime.cloud("cloudStart")
+        #expect(try await runtime.cloud("cloudSendCode", ["x@example.com"]).boolValue == true)
+        #expect(try await runtime.cloud("cloudVerifyCode", ["123456"]).boolValue == true)
+        let state = try await runtime.cloudSync("cloudState")
+        #expect(state["phase"]?.stringValue == "SIGNED_IN")
+        #expect(state["restricted"]?.boolValue == true)
+        let preview = try await runtime.cloud("cloudPreview")
+        #expect(preview["kind"]?.stringValue == "SYNC_RESTRICTED")
+        let enabled = try await runtime.cloud("cloudEnable", [preview.jsonText])
+        #expect(enabled["kind"]?.stringValue == "SYNC_RESTRICTED")
+        #expect(fake.paths.isEmpty, "no request: \(fake.paths)")
+        #expect(fake.stored.isEmpty)
     }
 }

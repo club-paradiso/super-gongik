@@ -23,7 +23,7 @@ supabase             선택형 클라우드 동기화 마이그레이션(RLS 포
 - 보수: 검증된 기본 보수, 소집·소집해제 달과 미지급일 일할계산(지급기관의 끝수 처리 기준 확인 시), 그 달 근무일을 확인한 뒤 중식비·교통비 계산, 세 항목이 모두 계산될 때만 합계 표시
 - 백업: 전체 JSON 백업, 복무기록·연가 사용 내역 CSV, 검증 후 합치기/덮어쓰기 복원, 기기 데이터 전체 삭제
 - 저장: 버전이 있는 단일 문서, 이전 버전 자동 이전, 손상 시 원본 격리·직전본 복구
-- 선택형 클라우드 동기화(Supabase 설정 시): 이메일 코드 또는 Google·카카오·NAVER 로그인, 여러 기기 동기화, 충돌은 직접 선택, 클라우드 백업, 클라우드 데이터 삭제. 로그인하지 않으면 네트워크를 쓰지 않아요. 소셜 로그인은 각 provider 자격증명을 Supabase에 설정한 뒤 활성화됩니다. [docs/CLOUD_SYNC.md](docs/CLOUD_SYNC.md)
+- 선택형 클라우드 동기화(Supabase 설정 **그리고** `NEXT_PUBLIC_CLOUD_SYNC=enabled`일 때만 동작; 자격증명만 있으면 로그인·클라우드 데이터 내려받기·삭제만 되는 RESTRICTED 상태, [docs/CLOUD_SYNC.md](docs/CLOUD_SYNC.md) §0): 이메일 코드 또는 Google·카카오·NAVER 로그인, 여러 기기 동기화, 충돌은 직접 선택, 클라우드 백업, 클라우드 데이터 삭제. 로그인하지 않으면 네트워크를 쓰지 않아요. 소셜 로그인은 각 provider 자격증명을 Supabase에 설정한 뒤 활성화됩니다. [docs/CLOUD_SYNC.md](docs/CLOUD_SYNC.md)
 
 네이티브 iOS 앱은 [docs/ios/ARCHITECTURE.md](docs/ios/ARCHITECTURE.md), 웹과 같은 계산 결과를 보장하는 공용 테스트는 [docs/ios/DOMAIN-CONFORMANCE.md](docs/ios/DOMAIN-CONFORMANCE.md)를 보세요.
 
