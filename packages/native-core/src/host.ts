@@ -25,6 +25,14 @@ export type NativeHost = {
   randomBytes(count: number): number[];
   /** Diagnostics only. Never pass record content. */
   log(level: "debug" | "info" | "error", message: string): void;
+  /**
+   * Optional (02-B, SG-SYNC-01): an id unique to this installation that is
+   * never copied to another device or restored from a device backup, e.g. a
+   * Keychain item with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+   * With it, a document copied from another installation gets a new writer
+   * lineage. Return null when it cannot be read; never make one up.
+   */
+  installationId?(): string | null;
 };
 
 declare global {

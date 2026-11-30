@@ -1006,9 +1006,16 @@ describe("restores while sync is on", () => {
     expect(eventOf(b.data(), id)?.note).toBe("처음");
     await b.engine.requestFullResync();
     const status = await b.engine.sync();
-    expect(status.conflicts).toEqual([]);
-    // The newer cloud version descends from the restored one: it comes back.
-    expect(eventOf(b.data(), id)?.note).toBe("newer");
+    // OPERATION LIBERATION 02-B (SG-SYNC-02): the explicit REPLACE is not
+    // silently reverted by the next sync any more. The restore forked B's
+    // lineage, so the newer cloud version is neither ancestor nor
+    // descendant of the restored one: a visible conflict the user decides,
+    // with the restored content kept on B until then.
+    expect(status.conflicts).toHaveLength(1);
+    expect(status.conflicts[0]?.key).toBe(`events:${id}`);
+    expect(eventOf(b.data(), id)?.note).toBe("처음");
+    // Unchanged safety guarantee: the old version is never pushed over the
+    // newer cloud one.
     const row = server.rows(USER).find((item) => item.recordId === id)!;
     expect((row.payload as ServiceEvent).note).toBe("newer");
   });

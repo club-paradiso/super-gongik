@@ -1,4 +1,5 @@
 import type { ServiceProfile } from "../service/profile";
+import type { UserData } from "./schema";
 import { canonicalJson, sha256Hex } from "./integrity";
 
 /**
@@ -132,6 +133,41 @@ export function settledVersion(
     },
     ancestryAfter([a, b], context.deviceId),
   );
+}
+
+/**
+ * Start a new writer lineage (OPERATION LIBERATION 02-B, SG-SYNC-02).
+ *
+ * `descendsFrom` treats a higher revision from the same device as proof of
+ * ancestry, which holds only while one writer owns that device id with a
+ * linear history. A REPLACE restore over existing data rewinds that history,
+ * so afterwards: the document writes as `deviceId` (fresh), and every
+ * mutable record is re-stamped as a version by that writer, descending from
+ * the restored version. A newer remote version of the same record is then
+ * neither ancestor nor descendant: an explicit conflict, never a silent
+ * revert in either direction. Payloads are unchanged. Immutable records
+ * (compensation snapshots, leave snapshots, imports) keep their stamps.
+ */
+export function forkLineage(
+  data: UserData,
+  context: { now: string; deviceId: string },
+): UserData {
+  return {
+    ...data,
+    deviceId: context.deviceId,
+    events: data.events.map((record) => ({
+      ...record,
+      ...nextVersion(record, context),
+    })),
+    leaveAdjustments: data.leaveAdjustments.map((record) => ({
+      ...record,
+      ...nextVersion(record, context),
+    })),
+    attendanceMonths: data.attendanceMonths.map((record) => ({
+      ...record,
+      ...nextVersion(record, context),
+    })),
+  };
 }
 
 /** How many replaced profile versions a profile remembers. */

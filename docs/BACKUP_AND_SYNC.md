@@ -331,6 +331,33 @@ charge the same leave twice, give one credit two confirmations or one month
 two live attendance answers is not applied (`REJECTED`/`DUPLICATE`, local
 kept, reason reported). A rolled-back batch never owns live records.
 
+### Writer lineage (OPERATION LIBERATION 02-B, SG-SYNC-01/02)
+
+"Same device, higher revision" is proof of ancestry only while exactly one
+writer uses that `deviceId` and its history is linear. Two things break that,
+and both now start a new writer lineage instead of silently picking a winner:
+
+| Event                                                        | What happens                                                                                                                                                                                          | Why                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| REPLACE restore over existing data (incl. undo of a restore) | `forkLineage`: the document gets a new `deviceId`; every event, leave adjustment and attendance month is re-stamped as a version by that writer descending from the restored one (payload unchanged). | The restore rewinds this writer's history. Without the fork, a post-restore edit (rev 2) loses to the cloud's rev 3 of the same `deviceId`, and an unedited restored record is silently reverted. With it, a cloud version changed since the backup is a visible conflict; one unchanged since the backup is a no-op. |
+| A document opened by a different installation                | The store gets a new `deviceId` on load (records unchanged).                                                                                                                                          | A cloned installation (device migration, restored device backup) would otherwise write the same `deviceId` with an independent history.                                                                                                                                                                               |
+
+Installation identity comes from the host (`createUserDataStore({ installationId })`)
+and must never be copied to another device. iOS can provide one (a Keychain
+item with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, through the
+optional `installationId()` host function; the Swift side is a follow-up).
+**The web cannot**: browser storage is copied as a whole, so a marker stored
+next to the document proves nothing, and the web passes none. A web clone
+needs a manual copy of site data or a browser-profile migration; that case
+remains a documented limitation. A document without a binding is bound on its
+next write, never forked (upgrade path). Restoring into an empty installation
+adopts the backup's stamps unchanged.
+
+Immutable records (compensation snapshots, leave snapshots, imports) and the
+profile keep their stamps: the profile's ancestry is content-based, so an
+unedited restored profile still yields to a newer cloud profile that records
+replacing it; a profile edited after the restore conflicts as usual.
+
 ### Conflict shape
 
 ```ts
