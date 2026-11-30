@@ -11,6 +11,7 @@ import {
   type CompensationRuleBundle,
 } from "./bundles";
 import { EQUIVALENT_RANK_LABELS } from "./monthly-compensation";
+import { compensationPolicyAvailability } from "./compensation-availability";
 import { selectRuleByDate } from "./selector";
 
 export type PayBandStep = {
@@ -108,7 +109,7 @@ export function derivePayBandSchedule(
   if (selection.status !== "SUPPORTED") {
     return {
       status: "UNSUPPORTED",
-      reason: "오늘 적용되는 검증된 보수 규칙이 없어요.",
+      reason: compensationPolicyAvailability(asOfDate, { bundles }).message,
     };
   }
   const bands = selection.rule.basePay.serviceMonthBands;

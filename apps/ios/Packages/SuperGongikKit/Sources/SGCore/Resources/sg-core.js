@@ -11830,6 +11830,112 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../rules/compensation/publication-status.json
+	var publication_status_default = {
+		schemaVersion: "0.1.0",
+		ruleId: "kr.mma.social-service.compensation",
+		description: "What is known about compensation standards for years after the newest verified bundle. It never supplies amounts; it only decides which explanation the app shows while a year cannot be calculated. Allowed statuses: PUBLICATION_UNVERIFIED, NOT_YET_PUBLISHED, PUBLISHED_VERIFICATION_PENDING, RETRIEVAL_BLOCKED. A year with no entry is PUBLICATION_UNVERIFIED.",
+		years: { "2027": {
+			"status": "PUBLICATION_UNVERIFIED",
+			"checkedAt": "2026-11-30",
+			"summary": "2027년 병 봉급과 2027년도 사회복무요원 보수 등 지급 기준을 공식 원문으로 확인하지 못했다. 공무원보수규정 별표 13은 기준일 2027-01-01로 조회해도 2026. 1. 2. 개정본(병장 1,500,000원 등)이지만, 2026년 값은 2026. 1. 2. 개정·부칙 제2조로 2026. 1. 1. 이후 지급분부터 소급 적용됐으므로 같은 방식의 2027년 개정이 아직 남아 있을 수 있다. 따라서 현재 별표 값을 2027년 금액으로 쓰지 않는다.",
+			"evidence": [{
+				"title": "공무원보수규정 [별표 13] 군인의 봉급표 (기준일 2027-01-01 조회)",
+				"authority": "대한민국 (대통령령)",
+				"url": "https://www.law.go.kr/법령/공무원보수규정",
+				"identifier": "법령ID 002298; 2027-01-01 기준 시행본 제36547호(2026.7.30. 공포, 2026.12.3. 시행), MST 288433",
+				"retrievedAt": "2026-11-30",
+				"retrievalPath": "법제처 국가법령정보 (korean-law MCP get_annexes date=2027-01-01)",
+				"observation": "별표 13 표제 '<개정 2026. 1. 2.>', 비고 6 '병: 이등병 750,000원, 일등병 900,000원, 상등병 1,200,000원, 병장 1,500,000원'. 2027년 개정 공포는 조회되지 않음."
+			}, {
+				"title": "2027년도 사회복무요원 보수 등 지급 기준",
+				"authority": "병무청 사회복무국",
+				"url": "https://open.mma.go.kr/caisGGGS/board/boardList.do?gesipan_id=16",
+				"retrievedAt": "2026-11-30",
+				"retrievalPath": "not retrieved: the build environment cannot reach open.mma.go.kr (same blocker as issue #19)",
+				"observation": "게시 여부를 확인하지 못함 (중식비 최소기준·교통비 기준 포함)."
+			}]
+		} }
+	};
+
+//#endregion
+//#region ../rules/src/compensation-availability.ts
+	const PENDING_STATUSES = [
+		"PUBLICATION_UNVERIFIED",
+		"NOT_YET_PUBLISHED",
+		"PUBLISHED_VERIFICATION_PENDING",
+		"RETRIEVAL_BLOCKED"
+	];
+	function parsePublicationStatus(value) {
+		const data = value;
+		if (!data || typeof data !== "object" || typeof data.years !== "object") throw new TypeError("compensation publication status: missing years");
+		for (const [year, entry] of Object.entries(data.years)) {
+			if (!/^\d{4}$/.test(year)) throw new TypeError(`compensation publication status: bad year ${year}`);
+			if (!PENDING_STATUSES.includes(entry.status)) throw new TypeError(`compensation publication status: bad status ${String(entry.status)} for ${year}`);
+			if (!Array.isArray(entry.evidence) || entry.evidence.length === 0) throw new TypeError(`compensation publication status: ${year} has no evidence`);
+		}
+		return data;
+	}
+	/** Recorded knowledge about years after the newest verified bundle. */
+	const COMPENSATION_PUBLICATION_STATUS = parsePublicationStatus(publication_status_default);
+	function pendingMessage(status, year) {
+		switch (status) {
+			case "NOT_YET_PUBLISHED": return `${year}년 보수 지급 기준이 확정되지 않아 이 달 급여는 계산할 수 없어요.`;
+			case "PUBLISHED_VERIFICATION_PENDING": return `${year}년 보수 지급 기준을 앱에 반영하는 중이에요. 반영 전까지 이 달 급여는 계산하지 않아요.`;
+			case "RETRIEVAL_BLOCKED": return `${year}년 보수 지급 기준 원문을 확인하지 못해 이 달 급여는 계산하지 않아요.`;
+			case "PUBLICATION_UNVERIFIED": return `${year}년 보수 지급 기준을 아직 확인하지 못해 이 달 급여는 계산하지 않아요. 공식 기준을 확인하면 업데이트로 반영할게요.`;
+		}
+	}
+	/** Short form for a one-line summary (home card). */
+	function compensationAvailabilityCaption(availability) {
+		switch (availability.status) {
+			case "PUBLICATION_UNVERIFIED":
+			case "PUBLISHED_VERIFICATION_PENDING":
+			case "RETRIEVAL_BLOCKED": return `${availability.policyYear}년 보수 기준 확인 중`;
+			case "NOT_YET_PUBLISHED": return `${availability.policyYear}년 보수 기준 확정 전`;
+			default: return null;
+		}
+	}
+	function compensationPolicyAvailability(date, options = {}) {
+		const bundles = options.bundles ?? COMPENSATION_RULE_BUNDLES;
+		const publication = options.publication ?? COMPENSATION_PUBLICATION_STATUS.years;
+		const policyYear = Number(date.slice(0, 4));
+		const selection = selectRuleByDate("COMPENSATION", bundles, date);
+		if (selection.status === "SUPPORTED") return {
+			status: "AVAILABLE",
+			policyYear,
+			message: ""
+		};
+		if (selection.status === "UNSUPPORTED_AMBIGUOUS_RULES") return {
+			status: "AMBIGUOUS_RULES",
+			policyYear,
+			message: "같은 날짜에 둘 이상의 보수 규칙이 적용돼 계산을 멈췄어요."
+		};
+		const verified = bundles.filter((bundle) => getRuleLifecycleState(bundle) === "VERIFIED");
+		const openEnded = verified.some((bundle) => bundle.effectiveUntil === null);
+		const latestEnd = verified.map((bundle) => bundle.effectiveUntil).filter((end) => end !== null).sort().reverse()[0];
+		const earliestStart = verified.map((bundle) => bundle.effectiveFrom).sort()[0];
+		if (earliestStart && compareDateOnly(date, earliestStart) < 0) return {
+			status: "BEFORE_VERIFIED_RULES",
+			policyYear,
+			message: `${policyYear}년 보수 기준은 앱에 없어 이 달 급여는 계산하지 않아요.`
+		};
+		if (!openEnded && (!latestEnd || compareDateOnly(date, latestEnd) > 0)) {
+			const status = publication[String(policyYear)]?.status ?? "PUBLICATION_UNVERIFIED";
+			return {
+				status,
+				policyYear,
+				message: pendingMessage(status, policyYear)
+			};
+		}
+		return {
+			status: "NO_RULE_FOR_PERIOD",
+			policyYear,
+			message: `${date}에 적용되는 검증된 보수 규칙이 없어 계산하지 않아요.`
+		};
+	}
+
+//#endregion
 //#region ../rules/institutions/registry.json
 	var registry_default = {
 		schemaVersion: "1.0.0",
@@ -17175,7 +17281,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		MONTH_RECONFIRMATION: "기록 변경 뒤 이 달 다시 확인",
 		DAY_DECISIONS: "출근 여부를 정해야 하는 날"
 	};
-	function unsupported(month, asOfDate, headline) {
+	function unsupported(month, asOfDate, headline, availability) {
 		return {
 			status: "UNSUPPORTED",
 			month,
@@ -17188,6 +17294,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			basePayAdjustment: null,
 			rule: null,
 			headline,
+			availability,
 			unresolved: [headline],
 			assumptions: [],
 			warnings: []
@@ -17218,12 +17325,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const events = options.events ?? [];
 		const { first, last } = monthBounds(month);
 		const selection = selectRuleByDate("COMPENSATION", bundles, asOfDate);
-		if (selection.status !== "SUPPORTED") return unsupported(month, asOfDate, `${asOfDate}에 적용되는 검증된 보수 규칙이 없어 계산하지 않아요.`);
+		if (selection.status !== "SUPPORTED") {
+			const availability = compensationPolicyAvailability(asOfDate, { bundles });
+			return unsupported(month, asOfDate, availability.message, availability);
+		}
 		const bundle = selection.rule;
+		const policyYear = Number(asOfDate.slice(0, 4));
 		for (const edge of [first, last]) {
 			const other = selectRuleByDate("COMPENSATION", bundles, edge);
-			if (other.status !== "SUPPORTED" || other.rule.version !== bundle.version) return unsupported(month, asOfDate, `${month} 안에서 적용 규칙이 달라져 이 달은 계산하지 않아요.`);
+			if (other.status !== "SUPPORTED" || other.rule.version !== bundle.version) {
+				const headline = `${month} 안에서 적용 규칙이 달라져 이 달은 계산하지 않아요.`;
+				return unsupported(month, asOfDate, headline, {
+					status: "RULE_CHANGES_WITHIN_MONTH",
+					policyYear,
+					message: headline
+				});
+			}
 		}
+		const outside = (headline) => ({
+			status: "OUTSIDE_SERVICE_PERIOD",
+			policyYear,
+			message: headline
+		});
 		const ruleInput = {
 			calculationDate: asOfDate,
 			bundles
@@ -17241,14 +17364,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				sha256: typeof source.artifactSha256 === "string" ? source.artifactSha256 : typeof source.excerptSha256 === "string" ? source.excerptSha256 : null
 			}))
 		};
-		if (calculateServiceProgress(profile, last).state === "NOT_STARTED") return {
-			...unsupported(month, asOfDate, "소집 전 달의 보수는 계산하지 않아요."),
-			rule
-		};
-		if (profile.expectedDischargeDate < first) return {
-			...unsupported(month, asOfDate, "소집해제 이후 달의 보수는 계산하지 않아요."),
-			rule
-		};
+		if (calculateServiceProgress(profile, last).state === "NOT_STARTED") {
+			const headline = "소집 전 달의 보수는 계산하지 않아요.";
+			return {
+				...unsupported(month, asOfDate, headline, outside(headline)),
+				rule
+			};
+		}
+		if (profile.expectedDischargeDate < first) {
+			const headline = "소집해제 이후 달의 보수는 계산하지 않아요.";
+			return {
+				...unsupported(month, asOfDate, headline, outside(headline)),
+				rule
+			};
+		}
 		const unresolved = [];
 		const assumptions = [];
 		const warnings = [];
@@ -17522,6 +17651,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			basePayAdjustment,
 			rule,
 			headline: complete ? `${month} 지급 기준 합계를 모든 항목이 확인된 상태로 계산했어요.` : "확인된 항목만 금액을 보여요. 나머지는 아래 조건이 채워져야 계산해요.",
+			availability: {
+				status: "AVAILABLE",
+				policyYear,
+				message: ""
+			},
 			unresolved,
 			assumptions,
 			warnings
@@ -17565,7 +17699,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const selection = selectRuleByDate("COMPENSATION", bundles, asOfDate);
 		if (selection.status !== "SUPPORTED") return {
 			status: "UNSUPPORTED",
-			reason: "오늘 적용되는 검증된 보수 규칙이 없어요."
+			reason: compensationPolicyAvailability(asOfDate, { bundles }).message
 		};
 		const bands = selection.rule.basePay.serviceMonthBands;
 		const callUpMonthStart = `${profile.callUpDate.slice(0, 7)}-01`;
@@ -20601,6 +20735,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			kind: "BASE_ONLY",
 			amount: base.monthlyAmount,
 			caption: "기본 보수 · 식비·교통비는 확인 후 더해요",
+			band
+		};
+		const policyCaption = compensationAvailabilityCaption(compensation.availability);
+		if (policyCaption) return {
+			kind: "PENDING",
+			caption: policyCaption,
 			band
 		};
 		return {
