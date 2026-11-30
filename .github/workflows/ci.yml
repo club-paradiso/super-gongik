@@ -56,6 +56,10 @@ jobs:
           python3 apps/ios/scripts/test-verdict.py --self-test
           bash apps/ios/scripts/ui-flows-selftest.sh
           python3 apps/ios/scripts/figma-compare.py --self-test
+      - name: iOS release privacy gate (self-test and the committed manifests)
+        run: |
+          python3 apps/ios/scripts/check-release-privacy.py --self-test
+          python3 apps/ios/scripts/check-release-privacy.py --channel Release
       - name: Native core bundle matches its source
         # sg-core.js is committed so the iOS build never needs Node. Rebuild
         # it and fail if the committed copy differs from what source produces.

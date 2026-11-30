@@ -35,6 +35,42 @@ The Supabase operator can read synced data (not end-to-end encrypted,
 CLOUD_SYNC.md §10); the policy must say so. Update `PrivacyInfo.xcprivacy`
 `NSPrivacyCollectedDataTypes` in the same change.
 
+Not in the table yet and needing an owner decision before a cloud build ships:
+Kakao asks for `profile_nickname profile_image`, and Google and Apple return a
+name or email, which Supabase Auth keeps in `auth.users` / identities metadata
+(SG-PRIV-03). Decide whether these count as Name / Photos or Videos and
+declare them, or stop requesting the scopes.
+
+## Required-reason APIs (privacy manifests)
+
+Checked 2026-11-30 against Apple's `NSPrivacyAccessedAPIType` reference. The
+only required-reason API the app and widget call is UserDefaults:
+
+| Target | Use                                                                                                     | Reason   |
+| ------ | ------------------------------------------------------------------------------------------------------- | -------- |
+| App    | `UserDefaults.standard` (app lock, reminders, last backup, DEBUG hooks)                                 | `CA92.1` |
+| App    | `UserDefaults(suiteName: group.app.supergongik.shared)`: theme and widget preset written for the widget | `1C8F.1` |
+| Widget | the same App Group suite, read in `ServiceWidgets.swift`                                                | `1C8F.1` |
+
+No file-timestamp, system-boot-time, disk-space or active-keyboard API is
+used (grep of `apps/ios`, including SuperGongikKit).
+
+## Release gate
+
+`apps/ios/scripts/check-release-privacy.py` runs as an app build phase and in
+the Linux CI `verify` job. A Beta or Release build fails when:
+
+- either manifest is missing, does not parse, or does not say
+  `NSPrivacyTracking = false`;
+- the UserDefaults reasons above are missing;
+- the build ships cloud sync (`SG_SUPABASE_URL` set) and
+  `SG_SIGN_IN_WITH_APPLE` is not `YES` (Kakao and Google are always offered,
+  App Review Guideline 4.8);
+- the build ships cloud sync and `NSPrivacyCollectedDataTypes` is empty.
+
+Debug builds only print. The gate cannot tell whether the declared collected
+types are complete: that remains an owner and legal review item.
+
 ## Defaults that protect privacy
 
 - Guest mode; no sign-in prompt at onboarding.
