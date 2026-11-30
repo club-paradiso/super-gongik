@@ -29,12 +29,14 @@ import {
 } from "@/lib/restore-copy";
 import {
   AUTH_ERROR_COPY,
+  backupQuotaMessage,
   HELD_REASON_COPY,
   conflictSides,
   describeRecord,
   describePreview,
   formatBytes,
   formatTime,
+  SYNC_QUOTA_NOTICE,
   SYNC_RESTRICTED_NOTICE,
   syncLabel,
 } from "@/lib/sync-copy";
@@ -369,6 +371,14 @@ function SignedIn({
           </dl>
           {sync.block ? (
             <BlockNotice block={sync.block} session={session} />
+          ) : null}
+          {sync.phase === "ERROR" && sync.error === "QUOTA_EXCEEDED" ? (
+            <ul
+              className="issue-list issue-list--warning"
+              data-testid="cloud-sync-quota"
+            >
+              <li>{SYNC_QUOTA_NOTICE}</li>
+            </ul>
           ) : null}
           {sync.conflicts.length ? (
             <ConflictList conflicts={sync.conflicts} session={session} />
@@ -1077,9 +1087,10 @@ function CloudBackups({
     setMessage("");
     try {
       await run();
-    } catch {
+    } catch (error) {
       setMessage(
-        "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+        backupQuotaMessage(error) ??
+          "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
       );
     }
     setBusy(false);
