@@ -107,6 +107,35 @@ async function precacheReady(page) {
   });
 }
 
+/** What Cache Storage looks like from the page (for failure reports). */
+async function cacheReport(page) {
+  return page
+    .evaluate(async () => {
+      const report = { caches: {}, roundTrip: null, registration: null };
+      for (const name of await caches.keys()) {
+        report.caches[name] = (await (await caches.open(name)).keys()).length;
+      }
+      try {
+        const probe = await caches.open("sg-gate-probe");
+        await probe.put("/__sg/probe", new Response("ok"));
+        const back = await probe.match("/__sg/probe");
+        report.roundTrip = back ? await back.text() : "missing";
+        await caches.delete("sg-gate-probe");
+      } catch (error) {
+        report.roundTrip = `error: ${error}`;
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      report.registration = registration && {
+        active: registration.active && registration.active.state,
+        waiting: registration.waiting && registration.waiting.state,
+        installing: registration.installing && registration.installing.state,
+        controlled: Boolean(navigator.serviceWorker.controller),
+      };
+      return report;
+    })
+    .catch((error) => ({ error: String(error) }));
+}
+
 async function onboard(page) {
   await page.locator("#onboarding-title").waitFor({ state: "visible" });
   const dateInputs = page.locator('input[type="date"]');
@@ -177,12 +206,19 @@ async function runColdStart(engine) {
   let session = await launch(browserType, userDataDir, false);
   await session.page.goto(proxyUrl, { waitUntil: "domcontentloaded" });
   await onboard(session.page);
-  await waitForController(session.page);
+  try {
+    await waitForController(session.page);
+  } catch (error) {
+    throw new Error(
+      `${engine}: no active controlling worker: ${JSON.stringify(await cacheReport(session.page))}`,
+    );
+  }
   const status = await precacheReady(session.page);
-  assert.ok(
-    status && status.ready,
-    `${engine}: precache not ready: ${JSON.stringify(status)}`,
-  );
+  if (!status || !status.ready) {
+    throw new Error(
+      `${engine}: precache not ready: ${JSON.stringify(status)} page view: ${JSON.stringify(await cacheReport(session.page))}`,
+    );
+  }
   step(
     "online first visit",
     `worker ${status.version}, ${status.assets} assets`,
