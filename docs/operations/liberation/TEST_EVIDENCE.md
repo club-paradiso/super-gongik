@@ -129,3 +129,20 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 ## E-15 main 기준선 CI
 
 실행 46415798456 (main `15567150`, push): Verify workspace, Database policies and Supabase transport, Release gate · WebKit mobile, iOS conformance/persistence/app build, iOS app tests and screenshot QA, iOS UI flows × 3 (iPhone 16 / 16e / 16 Pro) — **8개 모두 success**. 02-B 통합본의 CI 검증 완료.
+
+## E-16 의존성 감사 (`pnpm audit --prod`, 2026-11-30)
+
+전: 28건 — critical 3 (next: RCE in next/og ImageResponse, RCE in Image Optimization, RCE in `use cache`), high 9 (next SSRF·DoS, zod 메모리 고갈, brace-expansion, sharp, source-map-js), moderate 14, low 2.
+
+조치: next 16.3.3 → 16.4.6, eslint-config-next 16.4.6, zod 4.5.4 → 4.6.7(앱 번들의 zod는 단일 인스턴스 4.6.7; 4.5.4는 개발용 eslint 플러그인 경로만). 3주 이상 지난 릴리스로 선택.
+
+후: 9건 — critical 0. 남은 항목과 도달성:
+
+| 패키지                               | 경로                                | 판단                                                                                   |
+| ------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| brace-expansion (high×4, moderate×2) | exceljs → archiver → glob/minimatch | xlsx **쓰기**(압축 시 파일 glob)용. 앱은 브라우저에서 xlsx를 읽기만 함 → 도달하지 않음 |
+| uuid (moderate)                      | exceljs → uuid                      | buf 인자를 넘기는 v3/v5/v6 호출 없음                                                   |
+| source-map-js (high)                 | next → postcss                      | 빌드 도구                                                                              |
+| fast-xml-parser (low)                | @ssabrojs/hwpxjs                    | 악성 HWPX의 CPU 지연. 사용자 자신의 탭에서만 발생, 데이터 영향 없음                    |
+
+업그레이드 후 확인: lint·format·typecheck·test(952 통과)·build 0, `sg-core.js` 재생성(zod 변경 반영), 계약 픽스처 불변(33), 게이트 전부 통과 — WebKit·Chromium 오프라인/업데이트, CSP 위반 0, 접근성 14/14, 레이아웃 5폭, HORIZON(WebKit 로컬).
