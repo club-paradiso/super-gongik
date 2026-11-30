@@ -30,7 +30,8 @@ const PROVIDER_IDS: Record<SocialAuthProvider, string> = {
   naver: "custom:naver",
 };
 
-export type SocialSignInErrorKind = "UNCONFIGURED" | "NETWORK" | "PROVIDER";
+export type SocialSignInErrorKind =
+  "UNCONFIGURED" | "NETWORK" | "PROVIDER" | "UNTRUSTED_ORIGIN";
 
 export class SocialSignInError extends Error {
   constructor(readonly kind: SocialSignInErrorKind) {
@@ -74,6 +75,76 @@ export function authRedirectURL(origin: string): string {
   return `${origin.replace(/\/+$/, "")}/`;
 }
 
+/**
+ * Origins this build may send to Supabase as the OAuth / magic-link return
+ * address (SG-AUTH-01). Without `NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS` only the
+ * production origin and local development qualify; a deployment on any other
+ * host (including an unlisted `*.vercel.app` preview) does not start sign-in.
+ *
+ * This is the app's half. The hosted Supabase redirect allow-list must also
+ * list exact owned origins: an attacker can start an authorize request
+ * without this app (docs/AUTH_REDIRECTS.md).
+ */
+export const DEFAULT_AUTH_REDIRECT_ORIGINS: readonly string[] = [
+  "https://super-gongik.vercel.app",
+  "http://localhost:3000",
+];
+
+/** A canonical origin (scheme://host[:port]) or null for anything else. */
+function canonicalOrigin(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("*")) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) {
+    return null;
+  }
+  return url.origin;
+}
+
+/**
+ * `NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS`: comma-separated exact origins. Invalid
+ * or wildcard entries are dropped, never widened; a list of only invalid
+ * entries trusts nothing.
+ */
+export function readAuthRedirectOrigins(raw: string | undefined): string[] {
+  if (raw === undefined || raw.trim() === "") {
+    return [...DEFAULT_AUTH_REDIRECT_ORIGINS];
+  }
+  const origins = raw
+    .split(",")
+    .map((entry) => canonicalOrigin(entry))
+    .filter((entry): entry is string => entry !== null);
+  return [...new Set(origins)];
+}
+
+/** The return URL for `origin`, or null when this build does not trust it. */
+export function trustedAuthRedirectURL(
+  origin: string,
+  allowed: readonly string[],
+): string | null {
+  const canonical = canonicalOrigin(origin);
+  if (!canonical || !allowed.includes(canonical)) return null;
+  return authRedirectURL(canonical);
+}
+
+export function currentAuthRedirectURL(): string | null {
+  if (typeof window === "undefined") return null;
+  return trustedAuthRedirectURL(
+    window.location.origin,
+    readAuthRedirectOrigins(process.env.NEXT_PUBLIC_AUTH_REDIRECT_ORIGINS),
+  );
+}
+
 /** GoTrue came back with ?error=… or #error=… instead of a code. */
 export function hasAuthReturnError(location: {
   search: string;
@@ -107,6 +178,10 @@ export async function startSocialSignIn(
   if (!config || typeof window === "undefined") {
     throw new SocialSignInError("UNCONFIGURED");
   }
+  const redirectTo = currentAuthRedirectURL();
+  if (!redirectTo) {
+    throw new SocialSignInError("UNTRUSTED_ORIGIN");
+  }
 
   const { createClient } = await import("@supabase/supabase-js");
   const client = createClient(config.url, config.anonKey, {
@@ -125,7 +200,7 @@ export async function startSocialSignIn(
   const { error } = await client.auth.signInWithOAuth({
     provider: providerId,
     options: {
-      redirectTo: authRedirectURL(window.location.origin),
+      redirectTo,
       // Supabase's Kakao defaults include account_email even when email is
       // optional. Override the provider scope for non-Biz Kakao apps.
       ...(provider === "kakao"

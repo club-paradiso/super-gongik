@@ -164,7 +164,10 @@ function SignIn() {
       setSocialError(
         error instanceof SocialSignInError && error.kind === "NETWORK"
           ? "인터넷에 연결되지 않았어요. 연결을 확인해 주세요."
-          : "소셜 로그인을 시작하지 못했어요. 로그인 제공자 설정을 확인해 주세요.",
+          : error instanceof SocialSignInError &&
+              error.kind === "UNTRUSTED_ORIGIN"
+            ? "이 주소에서는 로그인할 수 없어요. 슈퍼공익 공식 주소에서 다시 시도해 주세요."
+            : "소셜 로그인을 시작하지 못했어요. 로그인 제공자 설정을 확인해 주세요.",
       );
     } finally {
       setBusy(false);
