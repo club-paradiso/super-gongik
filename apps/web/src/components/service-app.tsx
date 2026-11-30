@@ -195,7 +195,7 @@ function Dashboard({
           <p className="rail-privacy">
             <LockKeyhole aria-hidden="true" size={18} />
             <PrivacyLine />{" "}
-            <Link className="privacy-link" href="/privacy">
+            <Link className="privacy-link" href="/privacy" prefetch={false}>
               개인정보 처리 안내
             </Link>
           </p>

@@ -238,7 +238,7 @@ function SignIn() {
         로그인하면 계정 정보(카카오는 닉네임·프로필 사진, Google은
         이름·이메일·프로필 사진, 이메일 코드는 이메일 주소)를 클라우드 계정에
         저장해요. 기록은 동기화를 켜기 전까지 올리지 않아요.{" "}
-        <Link className="privacy-link" href="/privacy">
+        <Link className="privacy-link" href="/privacy" prefetch={false}>
           개인정보 처리 안내
         </Link>
       </p>
@@ -571,7 +571,7 @@ function AccountDeletion({ session }: { session: string }) {
         클라우드 백업을 모두 지워요. 되돌릴 수 없어요. 이 기기에 저장된 기록은
         지우지 않아요. 이 기기의 기록까지 지우려면 내 정보의 &lsquo;기기 데이터
         초기화&rsquo;를 따로 써 주세요.{" "}
-        <Link className="privacy-link" href="/privacy">
+        <Link className="privacy-link" href="/privacy" prefetch={false}>
           개인정보 처리 안내
         </Link>
       </p>
@@ -703,7 +703,7 @@ function EnableFlow({
           클라우드(Supabase 서울 리전)에 저장해요. 종단간 암호화되지 않아 서비스
           운영자가 볼 수 있어요. 언제든 동기화를 끄거나 클라우드 데이터를 지울
           수 있고, 이 기기의 기록은 그대로 남아요.{" "}
-          <Link className="privacy-link" href="/privacy">
+          <Link className="privacy-link" href="/privacy" prefetch={false}>
             개인정보 처리 안내
           </Link>
         </p>
