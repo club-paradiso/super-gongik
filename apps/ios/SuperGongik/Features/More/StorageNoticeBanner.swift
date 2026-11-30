@@ -44,7 +44,7 @@ struct StorageNoticeBanner: View {
     private func tone(_ notice: LoadNotice) -> SGTone {
         switch notice.kind {
         case "MIGRATED": .info
-        case "RECOVERED": .warning
+        case "RECOVERED", "PARTIAL": .warning
         default: .danger
         }
     }
@@ -53,6 +53,7 @@ struct StorageNoticeBanner: View {
         switch notice.kind {
         case "MIGRATED": "저장 형식을 새 버전으로 옮겼어요."
         case "RECOVERED": "최근 저장본을 읽지 못해 직전 저장본으로 복구했어요."
+        case "PARTIAL": "일부 기록을 읽지 못했어요."
         case "CORRUPT": "저장된 데이터를 읽지 못했어요."
         case "NEWER_VERSION": "새 버전 앱에서 저장한 데이터예요."
         default: "저장 상태를 확인해 주세요."
@@ -63,6 +64,7 @@ struct StorageNoticeBanner: View {
         switch notice.kind {
         case "MIGRATED": "기록은 그대로예요."
         case "RECOVERED": "읽지 못한 원본은 지우지 않고 따로 보관했어요. 원본 파일로 저장할 수 있어요."
+        case "PARTIAL": "나머지 기록은 모두 불러왔어요. 읽지 못한 기록이 든 원본은 지우지 않고 따로 보관했어요. 원본 파일로 저장할 수 있어요."
         case "CORRUPT": "원본은 지우지 않고 따로 보관했어요. 백업 파일이 있다면 복원해 주세요."
         case "NEWER_VERSION": ErrorCopy.readOnly
         default: nil

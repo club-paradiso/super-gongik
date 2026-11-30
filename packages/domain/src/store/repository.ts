@@ -2,7 +2,9 @@ import { LEGACY_KEYS, migrateLegacyStorage } from "./legacy";
 import {
   createEmptyUserData,
   decodeUserDataText,
+  salvageUserData,
   userDataSchema,
+  type DroppedRecord,
   type UserData,
 } from "./schema";
 
@@ -47,8 +49,22 @@ export const STORAGE_KEYS = {
   current: "super-gongik:data:v2",
   previous: "super-gongik:data:v2:previous",
   preRestore: "super-gongik:data:v2:pre-restore",
+  /**
+   * The document as it was before a schema migration, one key per source
+   * version (`…:v2`). Written once, never overwritten, removed only by a wipe.
+   */
+  preMigrationPrefix: "super-gongik:data:v2:pre-migration:v",
   quarantinePrefix: "super-gongik:quarantine:",
 } as const;
+
+/**
+ * Retention for quarantined (unreadable) copies, SG-DATA-07: the first copy
+ * ever kept plus the newest `QUARANTINE_KEEP_NEWEST`. The first copy is the
+ * one closest to the original damage; the newest show the current state.
+ * Older copies in between are removed only after a newer copy is safely
+ * written, so a removal never leaves fewer copies than before.
+ */
+export const QUARANTINE_KEEP_NEWEST = 2;
 
 type Quarantine = {
   /** Key that holds the unreadable bytes, byte for byte. */
@@ -65,6 +81,19 @@ export type LoadOutcome =
   | { kind: "EMPTY"; data: UserData }
   | { kind: "LOADED"; data: UserData }
   | { kind: "MIGRATED"; data: UserData; issues: string[] }
+  /**
+   * Some records were unreadable; every other record was loaded (SG-DATA-02).
+   * The complete original is kept under quarantineKey, and nothing is
+   * written back until the next change the user makes.
+   */
+  | ({
+      kind: "PARTIAL";
+      data: UserData;
+      reason: string;
+      dropped: DroppedRecord[];
+      /** A readable previous generation also exists (older than `data`). */
+      previousAvailable: boolean;
+    } & Quarantine)
   /** The latest copy was unreadable; the previous generation was restored. */
   | ({ kind: "RECOVERED"; data: UserData; reason: string } & Quarantine)
   /** Nothing readable. The unreadable copy was preserved under quarantineKey. */
@@ -142,20 +171,55 @@ export function createUserDataRepository(
    */
   async function quarantine(raw: string, suffix = ""): Promise<string | null> {
     try {
-      const keys = storage.keys ? await storage.keys() : [];
-      for (const key of keys) {
-        if (
-          key.startsWith(STORAGE_KEYS.quarantinePrefix) &&
-          (await storage.getItem(key)) === raw
-        ) {
-          return key;
-        }
+      const listed = storage.keys ? await storage.keys() : [];
+      const existing = listed
+        .filter((key) => key.startsWith(STORAGE_KEYS.quarantinePrefix))
+        .sort();
+      for (const key of existing) {
+        if ((await storage.getItem(key)) === raw) return key;
       }
+      // Keys embed an ISO timestamp, so sorted order is age order. Keep the
+      // first and the newest few; the ones in between may go, but only once
+      // the new copy is written.
+      const removable = existing.slice(
+        1,
+        Math.max(1, existing.length - (QUARANTINE_KEEP_NEWEST - 1)),
+      );
       const key = `${STORAGE_KEYS.quarantinePrefix}${context.now()}${suffix}`;
-      await storage.setItem(key, raw);
+      try {
+        await storage.setItem(key, raw);
+      } catch (error) {
+        // No room: make room from the removable copies, then try once more.
+        if (removable.length === 0) throw error;
+        for (const old of removable) await storage.removeItem(old);
+        removable.length = 0;
+        await storage.setItem(key, raw);
+      }
+      for (const old of removable) {
+        await storage.removeItem(old).catch(() => undefined);
+      }
       return key;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Keep the pre-migration document under its own key, once. Returns an issue
+   * to show when that copy could not be written.
+   */
+  async function keepPreMigration(
+    raw: string,
+    fromVersion: number,
+  ): Promise<string | null> {
+    const key = `${STORAGE_KEYS.preMigrationPrefix}${fromVersion}`;
+    try {
+      if ((await storage.getItem(key)) === null) {
+        await storage.setItem(key, raw);
+      }
+      return null;
+    } catch {
+      return "이전 형식의 원본을 따로 보관하지 못했어요. 지금 백업 파일을 내려받아 두는 것을 권해요.";
     }
   }
 
@@ -229,9 +293,15 @@ export function createUserDataRepository(
       if (decoded.kind === "OK") {
         lastGood = raw;
         lastGoodRevision = decoded.data.documentRevision;
-        return decoded.migratedFrom === null
-          ? { kind: "LOADED", data: decoded.data }
-          : { kind: "MIGRATED", data: decoded.data, issues: decoded.issues };
+        if (decoded.migratedFrom === null) {
+          return { kind: "LOADED", data: decoded.data };
+        }
+        const keepIssue = await keepPreMigration(raw, decoded.migratedFrom);
+        return {
+          kind: "MIGRATED",
+          data: decoded.data,
+          issues: keepIssue ? [...decoded.issues, keepIssue] : decoded.issues,
+        };
       }
       if (decoded.kind === "NEWER_VERSION") {
         return {
@@ -248,6 +318,20 @@ export function createUserDataRepository(
       };
       const previousRaw = await storage.getItem(STORAGE_KEYS.previous);
       const previous = previousRaw ? decodeUserDataText(previousRaw) : null;
+
+      // Record-level recovery first: the newest document minus the records
+      // that cannot be read loses less than falling back a generation.
+      const salvaged = salvageUserData(parseJson(raw));
+      if (salvaged.kind === "SALVAGED") {
+        return {
+          kind: "PARTIAL",
+          data: salvaged.data,
+          reason: decoded.reason,
+          dropped: salvaged.dropped,
+          previousAvailable: previous?.kind === "OK",
+          ...where,
+        };
+      }
       if (previous?.kind === "OK") {
         return {
           kind: "RECOVERED",
@@ -389,6 +473,14 @@ export function createUserDataRepository(
       for (const key of targets) await storage.removeItem(key);
     },
   };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 /** In-memory backend for tests and non-persistent previews. */

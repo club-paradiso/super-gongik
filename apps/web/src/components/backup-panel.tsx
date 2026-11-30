@@ -25,6 +25,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { downloadTextFile } from "@/lib/download";
+import { droppedLabel } from "@/lib/recovery-copy";
 import {
   COLLECTION_LABELS,
   CONFLICT_TYPE_COPY,
@@ -76,9 +77,13 @@ function SummaryList({
     ],
     [
       "파일",
-      `슈퍼공익 백업 v${info.formatVersion} · ${
-        info.integrity === "VERIFIED" ? "체크섬 일치" : "체크섬 없음(이전 형식)"
-      }`,
+      info.source === "STORED_DOCUMENT"
+        ? "기기에 보관한 저장본 · 체크섬 없음"
+        : `슈퍼공익 백업 v${info.formatVersion} · ${
+            info.integrity === "VERIFIED"
+              ? "체크섬 일치"
+              : "체크섬 없음(이전 형식)"
+          }`,
     ],
     ["프로필", PROFILE_COPY[profile]],
     ["소집일", summary.callUpDate ?? "프로필 없음"],
@@ -425,6 +430,21 @@ export function BackupPanel({
                 <li key={issue}>{issue}</li>
               ))}
             </ul>
+          ) : null}
+          {pending.info.dropped.length ? (
+            <div className="issue-list issue-list--warning" role="note">
+              <strong>
+                읽지 못한 기록 {pending.info.dropped.length}건은 복원하지
+                않아요.
+              </strong>
+              <ul>
+                {pending.info.dropped.map((drop) => (
+                  <li key={`${drop.collection}-${drop.index}`}>
+                    {droppedLabel(drop)}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {hasCurrentData ? (

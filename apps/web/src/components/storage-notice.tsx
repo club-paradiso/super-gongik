@@ -5,6 +5,7 @@ import { AlertTriangle, X } from "lucide-react";
 import type { LoadNotice, UserDataStore } from "@super-gongik/domain";
 
 import { downloadTextFile } from "@/lib/download";
+import { droppedLabel, droppedSummary } from "@/lib/recovery-copy";
 
 /**
  * Surfaces every non-trivial load outcome. Nothing about storage recovery is
@@ -38,6 +39,17 @@ export function StorageNotice({
       : [
           "이전 버전의 기록을 모두 옮겼어요. 이전 저장본은 기기에 그대로 남겨 두었어요.",
         ];
+  } else if (notice?.kind === "PARTIAL") {
+    title = `일부 기록을 읽지 못했어요: ${droppedSummary(notice.dropped)}.`;
+    body = [
+      "나머지 기록은 모두 불러왔어요. 읽지 못한 기록이 들어 있는 원본은 지우지 않고 기기에 따로 보관했어요.",
+      ...notice.dropped.slice(0, 5).map(droppedLabel),
+      ...(notice.dropped.length > 5
+        ? [`외 ${notice.dropped.length - 5}건`]
+        : []),
+      "원본을 내려받아 두면, 나중에 백업 복원에서 그 파일을 골라 읽을 수 있는 기록만 다시 합칠 수 있어요.",
+    ];
+    quarantineKey = notice.quarantineKey;
   } else if (notice?.kind === "RECOVERED") {
     title = "최근 저장본을 읽지 못해 직전 저장본으로 복구했어요.";
     body = [
