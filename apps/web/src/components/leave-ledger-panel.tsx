@@ -19,6 +19,7 @@ import {
   addLeaveCorrection,
   confirmLeaveCredit,
   deleteLeaveAdjustment,
+  versionOf,
   formatDurationMinutes,
   formatLeaveQuantity,
   formatKoreanDate,
@@ -326,7 +327,12 @@ export function LeaveLedgerPanel({
                       if (window.confirm("이 보정을 삭제할까요?")) {
                         void run(
                           (current, context) =>
-                            deleteLeaveAdjustment(current, item.id, context),
+                            deleteLeaveAdjustment(
+                              current,
+                              item.id,
+                              context,
+                              versionOf(item),
+                            ),
                           "보정을 삭제했어요.",
                         );
                       }

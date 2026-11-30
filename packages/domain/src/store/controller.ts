@@ -327,6 +327,14 @@ export function createUserDataStore(options: {
       for (let attempt = 1; ; attempt += 1) {
         const ready = await writableBase();
         if (!ready.ok) {
+          // Visible even to screens that ignore the result: a refused write
+          // must never look like nothing happened (02-B).
+          if (
+            snapshot.phase === "READY" &&
+            snapshot.lastError !== ready.message
+          ) {
+            publish({ ...snapshot, lastError: ready.message });
+          }
           return {
             ok: false,
             errors: [{ code: "INVALID_FIELD", message: ready.message }],
