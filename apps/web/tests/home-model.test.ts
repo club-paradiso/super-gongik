@@ -162,6 +162,20 @@ describe("home secondary cards", () => {
     expect(model("completed").pay.kind).toBe("NONE");
   });
 
+  it("explains a month without a verified pay standard as policy, not missing input", () => {
+    // mid-service: call-up 2025-12-15, discharge 2027-08-16 → in service in 2027.
+    const pay = model("mid-service", "2027-01-15" as DateOnly).pay;
+    expect(pay).toMatchObject({
+      kind: "PENDING",
+      caption: "2027년 보수 기준 확인 중",
+    });
+    expect(JSON.stringify(pay)).not.toMatch(/1200000|1500000/);
+    // December 2026 is unchanged.
+    expect(model("mid-service", "2026-12-15" as DateOnly).pay.kind).toBe(
+      "BASE_ONLY",
+    );
+  });
+
   it("lists today's record and the next upcoming ones", () => {
     const home = model("mid-service");
     expect(home.today.map((item) => item.event.eventType)).toEqual([
