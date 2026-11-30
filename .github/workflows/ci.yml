@@ -214,6 +214,14 @@ jobs:
         run: |
           RELEASE_GATE_BROWSER=webkit node scripts/release-gate-csp.cjs
           RELEASE_GATE_BROWSER=chromium node scripts/release-gate-csp.cjs
+      - name: Accessibility gate (axe-core WCAG 2.x A/AA, WebKit and Chromium)
+        # Automated rules only; not a WCAG conformance claim.
+        env:
+          NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
+          RELEASE_GATE_BASE_URL: http://127.0.0.1:3000
+        run: |
+          RELEASE_GATE_BROWSER=webkit node scripts/release-gate-a11y.cjs
+          RELEASE_GATE_BROWSER=chromium node scripts/release-gate-a11y.cjs
       - name: HORIZON responsive and live preference gate
         env:
           NODE_PATH: ${{ github.workspace }}/.ci-playwright/node_modules
