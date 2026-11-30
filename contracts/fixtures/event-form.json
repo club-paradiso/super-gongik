@@ -2794,6 +2794,57 @@
         "ok": true,
         "value": "2028-02-28"
       }
+    },
+    {
+      "id": "discharge assessment, standard",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-05-29"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-02-28",
+          "certainty": "STANDARD",
+          "alternative": null,
+          "note": null
+        }
+      }
+    },
+    {
+      "id": "discharge assessment, month end (Feb)",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-05-31"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-02-28",
+          "certainty": "MONTH_END_UNVERIFIED",
+          "alternative": "2028-02-29",
+          "note": "끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 2028-02-28 또는 2028-02-29일 수 있어요. 복무기관이나 병무청에서 받은 날짜로 확인해 주세요."
+        }
+      }
+    },
+    {
+      "id": "discharge assessment, month end (30-day month)",
+      "kind": "call",
+      "fn": "assessExpectedDischargeDate",
+      "args": [
+        "2026-07-31"
+      ],
+      "expected": {
+        "ok": true,
+        "value": {
+          "suggested": "2028-04-29",
+          "certainty": "MONTH_END_UNVERIFIED",
+          "alternative": "2028-04-30",
+          "note": "끝나는 달에 소집일과 같은 날짜가 없어 소집해제일이 2028-04-29 또는 2028-04-30일 수 있어요. 복무기관이나 병무청에서 받은 날짜로 확인해 주세요."
+        }
+      }
     }
   ]
 }

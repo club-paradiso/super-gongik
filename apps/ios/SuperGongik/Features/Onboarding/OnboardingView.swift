@@ -10,8 +10,12 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @State private var callUp = Formatters.date(from: AppClock.today())
-    @State private var discharge = Formatters.date(from: AppClock.today().adding(months: 21))
+    // Placeholder until the core answers: the same rule as the core (clamp to
+    // the end month, then the day before), so it never shows a day later
+    // than the suggestion (SG-IOS-03).
+    @State private var discharge = Formatters.date(from: AppClock.today().adding(months: 21).adding(days: -1))
     @State private var dischargeTouched = false
+    @State private var dischargeAssessment: DischargeAssessment?
     @State private var category = ""
     @State private var issues: [EventIssue] = []
     @State private var saving = false
@@ -159,6 +163,9 @@ struct OnboardingView: View {
                         .environment(\.timeZone, SeoulClock.timeZone)
                         .font(SGTypography.body)
                     // The step subtitle already explains the suggestion.
+                    if let note = monthEndNote {
+                        SGNotice(.warning, title: note)
+                    }
                 }
             }
         case 2:
@@ -228,15 +235,31 @@ struct OnboardingView: View {
     }
 
     /// Discharge date suggestion comes from the shared domain
-    /// (`calculateExpectedDischargeDate`), never from a Swift constant.
+    /// (`assessExpectedDischargeDate`), never from a Swift constant. For a
+    /// month-end call-up whose end month lacks the day, the core also returns
+    /// a note asking the user to confirm the date (SG-CALC-01); it is shown
+    /// only while the date is still the untouched suggestion.
     private func suggestDischarge() async {
-        guard !dischargeTouched else { return }
         let callUpDate = Formatters.civilDate(from: callUp)
-        if let suggested = await model.pure(
+        let assessment = await model.pure(
+            "assessExpectedDischargeDate", [.string(callUpDate.description)], as: DischargeAssessment.self)
+        dischargeAssessment = assessment
+        guard !dischargeTouched else { return }
+        if let assessment {
+            discharge = Formatters.date(from: assessment.suggested)
+        } else if let suggested = await model.pure(
             "calculateExpectedDischargeDate", [.string(callUpDate.description)], as: CivilDate.self)
         {
             discharge = Formatters.date(from: suggested)
         }
+    }
+
+    private var monthEndNote: String? {
+        guard let assessment = dischargeAssessment,
+              assessment.certainty == "MONTH_END_UNVERIFIED",
+              Formatters.civilDate(from: discharge) == assessment.suggested
+        else { return nil }
+        return assessment.note
     }
 
     private func save() async {
@@ -252,4 +275,12 @@ struct OnboardingView: View {
             "timezone": .string("Asia/Seoul"),
         ])])
     }
+}
+
+/// `assessExpectedDischargeDate` from the shared core (SG-CALC-01).
+struct DischargeAssessment: Decodable, Sendable, Equatable {
+    let suggested: CivilDate
+    let certainty: String
+    let alternative: CivilDate?
+    let note: String?
 }

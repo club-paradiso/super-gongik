@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   addCalendarMonths,
+  addDays,
+  assessExpectedDischargeDate,
   buildServiceProfile,
   calculateExpectedDischargeDate,
   calculateServiceMonthIndex,
@@ -10,6 +12,7 @@ import {
   differenceInCalendarDays,
   isPartialServiceMonth,
   updateServiceProfile,
+  type DateOnly,
 } from "../src/service";
 
 const metadata = {
@@ -42,6 +45,91 @@ describe("service profile", () => {
   it("clamps month-end dates before subtracting the inclusive final day", () => {
     expect(addCalendarMonths("2024-01-31", 1)).toBe("2024-02-29");
     expect(calculateExpectedDischargeDate("2024-02-29")).toBe("2025-11-28");
+  });
+});
+
+// SG-CALC-01 (OPERATION LIBERATION 02-A). When the end month has the call-up
+// day, the period ends the day before it (병역법 시행령 제56조①: counted from
+// the call-up day; 민법 제160조②), and the app agrees. When the end month has
+// no such day, 민법 제160조③ (via 행정기본법 제6조①) would end the period on
+// that month's last day, while the app clamps first and then subtracts a day.
+// No official 병무청 rule or example settling this was found, so the app keeps
+// its suggestion unchanged and flags those dates instead of asserting either
+// reading as policy. The "current canonical" values below are change
+// detectors, not verified policy.
+describe("discharge date certainty (SG-CALC-01)", () => {
+  it("marks dates whose end month has the call-up day as standard", () => {
+    for (const [callUp, discharge] of [
+      ["2026-01-05", "2027-10-04"],
+      ["2026-03-03", "2027-12-02"],
+      ["2026-05-29", "2028-02-28"], // end month 2028-02 has a 29th
+      ["2026-03-31", "2027-12-30"], // end month December has a 31st
+      ["2027-01-31", "2028-10-30"], // end month October has a 31st
+    ] as const) {
+      const assessment = assessExpectedDischargeDate(callUp);
+      expect(assessment.suggested).toBe(calculateExpectedDischargeDate(callUp));
+      expect(assessment, callUp).toMatchObject({
+        suggested: discharge,
+        certainty: "STANDARD",
+        alternative: null,
+        note: null,
+      });
+    }
+  });
+
+  it("flags every date whose end month lacks the call-up day", () => {
+    const cases = [
+      // [call-up, current canonical suggestion, end-of-month alternative]
+      ["2026-05-31", "2028-02-28", "2028-02-29"],
+      ["2026-05-30", "2028-02-28", "2028-02-29"],
+      ["2025-05-31", "2027-02-27", "2027-02-28"],
+      ["2025-05-30", "2027-02-27", "2027-02-28"],
+      ["2025-05-29", "2027-02-27", "2027-02-28"],
+      ["2026-07-31", "2028-04-29", "2028-04-30"],
+      ["2026-12-31", "2028-09-29", "2028-09-30"],
+    ] as const;
+    for (const [callUp, suggested, alternative] of cases) {
+      const assessment = assessExpectedDischargeDate(callUp as DateOnly);
+      expect(assessment, callUp).toMatchObject({
+        suggested,
+        certainty: "MONTH_END_UNVERIFIED",
+        alternative,
+      });
+      expect(assessment.note).toContain(suggested);
+      expect(assessment.note).toContain(alternative);
+      expect(assessment.note).toContain("복무기관");
+    }
+  });
+
+  it("covers every call-up day of a year without throwing, flagging only clamped ends", () => {
+    let date = "2026-01-01" as DateOnly;
+    let flagged = 0;
+    for (let i = 0; i < 365; i += 1) {
+      const assessment = assessExpectedDischargeDate(date);
+      const [y, m, d] = date.split("-").map(Number);
+      const endMonthIndex = y * 12 + (m - 1) + 21;
+      const endYear = Math.floor(endMonthIndex / 12);
+      const endMonth = endMonthIndex - endYear * 12 + 1;
+      const endMonthDays = new Date(
+        Date.UTC(endYear, endMonth, 0),
+      ).getUTCDate();
+      expect(assessment.certainty, date).toBe(
+        d > endMonthDays ? "MONTH_END_UNVERIFIED" : "STANDARD",
+      );
+      if (assessment.certainty === "MONTH_END_UNVERIFIED") flagged += 1;
+      date = addDays(date, 1);
+    }
+    // 21 months after a 2026 call-up, only these end months are too short:
+    // 05-30 and 05-31 → Feb 2028 (29 days), 07-31 → Apr 2028, 12-31 → Sep 2028.
+    expect(flagged).toBe(4);
+  });
+
+  it("respects a non-default service length", () => {
+    expect(assessExpectedDischargeDate("2026-01-31", 1)).toMatchObject({
+      suggested: "2026-02-27",
+      certainty: "MONTH_END_UNVERIFIED",
+      alternative: "2026-02-28",
+    });
   });
 
   it("rejects a call-up date after the discharge date", () => {

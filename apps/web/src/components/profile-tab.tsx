@@ -8,6 +8,7 @@ import {
   PRIOR_SERVICE_BASIS_LABELS,
   SERVICE_DAY_METRIC_LABELS,
   SERVICE_DAY_METRICS,
+  assessExpectedDischargeDate,
   calculateExpectedDischargeDate,
   editProfile,
   isDateOnly,
@@ -363,6 +364,17 @@ function ProfileForm({
     );
   }
 
+  // SG-CALC-01: a saved or suggested date equal to the month-end suggestion
+  // is shown with a request to confirm it; a date the user changed is theirs.
+  const dischargeAssessment = isDateOnly(callUpDate)
+    ? assessExpectedDischargeDate(callUpDate as DateOnly)
+    : null;
+  const monthEndNote =
+    dischargeAssessment?.certainty === "MONTH_END_UNVERIFIED" &&
+    expectedDischargeDate === dischargeAssessment.suggested
+      ? dischargeAssessment.note
+      : null;
+
   function handleCallUpDate(value: string) {
     setCallUpDate(value);
     if (isDateOnly(value)) {
@@ -456,6 +468,14 @@ function ProfileForm({
               소집일을 바꾸면 21개월 기준으로 다시 계산해요. 연장 등은 직접
               고치세요.
             </p>
+            {monthEndNote ? (
+              <ul
+                className="issue-list issue-list--warning field-row__full"
+                data-testid="discharge-month-end-note"
+              >
+                <li>{monthEndNote}</li>
+              </ul>
+            ) : null}
           </div>
           <label className="form-field">
             <span>복무 분야</span>
