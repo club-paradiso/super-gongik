@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import Security
 import SGCore
 
@@ -44,19 +45,85 @@ public func accountDisplayName(email: String?, provider: String?) -> String {
     }
 }
 
+/// Where the session is kept. `load` returns nil only when no session is
+/// stored; it throws when the store could not be read (a device that has not
+/// been unlocked since boot, a damaged item), which is not "signed out".
+/// `save` and `delete` throw on failure, and a failed `save` must leave the
+/// previous session in place.
 public protocol SessionStoring: Sendable {
-    func load() -> StoredSession?
-    func save(_ session: StoredSession)
-    func delete()
+    func load() throws -> StoredSession?
+    func save(_ session: StoredSession) throws
+    func delete() throws
+}
+
+/// A Keychain failure. It carries the OSStatus only, never a token.
+public enum KeychainSessionError: Error, Equatable, CustomStringConvertible {
+    /// The Keychain could not be read (e.g. errSecInteractionNotAllowed).
+    case readFailed(OSStatus)
+    /// An item exists but does not decode as a session.
+    case unreadableItem
+    case encodeFailed
+    case writeFailed(OSStatus)
+    case deleteFailed(OSStatus)
+
+    public var description: String {
+        switch self {
+        case .readFailed(let status): "keychain read failed (\(status))"
+        case .unreadableItem: "keychain item is not a session"
+        case .encodeFailed: "session encoding failed"
+        case .writeFailed(let status): "keychain write failed (\(status))"
+        case .deleteFailed(let status): "keychain delete failed (\(status))"
+        }
+    }
+}
+
+/// The Security calls `KeychainSessionStore` makes, so tests can fail each
+/// one. `SystemKeychain` forwards to Security unchanged.
+public protocol KeychainItems: Sendable {
+    func copyData(_ query: [String: Any]) -> (status: OSStatus, data: Data?)
+    func add(_ attributes: [String: Any]) -> OSStatus
+    func update(_ query: [String: Any], _ changes: [String: Any]) -> OSStatus
+    func delete(_ query: [String: Any]) -> OSStatus
+}
+
+public struct SystemKeychain: KeychainItems {
+    public init() {}
+
+    public func copyData(_ query: [String: Any]) -> (status: OSStatus, data: Data?) {
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        return (status, item as? Data)
+    }
+
+    public func add(_ attributes: [String: Any]) -> OSStatus {
+        SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    public func update(_ query: [String: Any], _ changes: [String: Any]) -> OSStatus {
+        SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+    }
+
+    public func delete(_ query: [String: Any]) -> OSStatus {
+        SecItemDelete(query as CFDictionary)
+    }
 }
 
 /// Keychain storage for the session: this device only, available after the
 /// first unlock (so a background refresh can read it), never synced to
 /// iCloud Keychain.
+///
+/// The item is replaced in place (`SecItemUpdate`, or `SecItemAdd` when
+/// there is none) and every OSStatus is checked. It used to be deleted and
+/// then added without a check: a failed add lost the only valid session,
+/// whose refresh token the server had often already rotated.
 public struct KeychainSessionStore: SessionStoring {
     let service: String
+    let keychain: any KeychainItems
 
-    public init(service: String = "app.supergongik.auth") { self.service = service }
+    public init(service: String = "app.supergongik.auth", keychain: any KeychainItems = SystemKeychain()) {
+        self.service = service
+        self.keychain = keychain
+    }
 
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -64,26 +131,50 @@ public struct KeychainSessionStore: SessionStoring {
          kSecAttrAccount as String: "session"]
     }
 
-    public func load() -> StoredSession? {
-        var item: CFTypeRef?
+    public func load() throws -> StoredSession? {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
-        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return try? JSONDecoder().decode(StoredSession.self, from: data)
+        let (status, data) = keychain.copyData(request)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data else { throw KeychainSessionError.readFailed(status) }
+        do {
+            return try JSONDecoder().decode(StoredSession.self, from: data)
+        } catch {
+            throw KeychainSessionError.unreadableItem
+        }
     }
 
-    public func save(_ session: StoredSession) {
-        guard let data = try? JSONEncoder().encode(session) else { return }
-        SecItemDelete(query as CFDictionary)
+    public func save(_ session: StoredSession) throws {
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(session)
+        } catch {
+            throw KeychainSessionError.encodeFailed
+        }
+        let updated = keychain.update(query, [kSecValueData as String: data])
+        if updated == errSecSuccess { return }
+        guard updated == errSecItemNotFound else { throw KeychainSessionError.writeFailed(updated) }
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        let added = keychain.add(item)
+        if added == errSecSuccess { return }
+        if added == errSecDuplicateItem {
+            // Another write landed between the update and the add.
+            let retried = keychain.update(query, [kSecValueData as String: data])
+            if retried == errSecSuccess { return }
+            throw KeychainSessionError.writeFailed(retried)
+        }
+        throw KeychainSessionError.writeFailed(added)
     }
 
-    public func delete() { SecItemDelete(query as CFDictionary) }
+    public func delete() throws {
+        let status = keychain.delete(query)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainSessionError.deleteFailed(status)
+        }
+    }
 }
 
 /// Performs HTTP for the sync transport and for Auth. Status 0 = no response.
@@ -120,6 +211,9 @@ public actor SupabaseAuth {
     let http: HTTPPerforming
     let store: SessionStoring
     private var cached: StoredSession?
+    /// The store could not be read at launch (not "no session"): read it
+    /// again when a session is needed instead of acting signed out.
+    private var storeUnreadable = false
     private var refreshing: Task<StoredSession?, Never>?
     /// Bumped whenever the stored session is replaced or removed (sign-in,
     /// sign-out, deletion). A refresh that started under an older value
@@ -135,13 +229,27 @@ public actor SupabaseAuth {
         self.http = http
         self.store = store
         self.now = now
-        self.cached = store.load()
+        do {
+            self.cached = try store.load()
+        } catch {
+            self.storeUnreadable = true
+            Self.report("session load failed", error)
+        }
     }
 
-    public nonisolated var hasStoredSession: Bool { store.load() != nil }
+    private static let logger = Logger(subsystem: "app.supergongik", category: "auth")
+
+    /// Diagnostics for a session-store failure: the operation and the
+    /// Keychain status only, never a token.
+    private static func report(_ operation: String, _ error: Error) {
+        let detail = (error as? KeychainSessionError)?.description ?? String(describing: type(of: error))
+        logger.error("\(operation, privacy: .private): \(detail, privacy: .private)")
+    }
+
+    public nonisolated var hasStoredSession: Bool { (try? store.load()) != nil }
     /// The signed-in account's provider, read from the Keychain without a
     /// refresh or a request.
-    public nonisolated var storedProvider: String? { store.load()?.provider }
+    public nonisolated var storedProvider: String? { (try? store.load())?.provider }
 
     private func request(_ path: String, query: [URLQueryItem] = [], body: [String: Any]?, bearer: String? = nil) -> URLRequest {
         var components = URLComponents(url: config.url.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -185,14 +293,37 @@ public actor SupabaseAuth {
         generation += 1
         refreshing = nil
         cached = session
-        store.save(session)
+        storeUnreadable = false
+        do {
+            try store.save(session)
+        } catch {
+            // The session stays usable for this launch, and the next refresh
+            // writes again. The store kept the previous item as it was.
+            Self.report("session save failed", error)
+        }
     }
 
     private func forget() {
         generation += 1
         refreshing = nil
         cached = nil
-        store.delete()
+        storeUnreadable = false
+        do {
+            try store.delete()
+        } catch {
+            Self.report("session delete failed", error)
+        }
+    }
+
+    /// Re-reads a store that could not be read at launch.
+    private func reloadIfUnreadable() {
+        guard cached == nil, storeUnreadable else { return }
+        do {
+            cached = try store.load()
+            storeUnreadable = false
+        } catch {
+            Self.report("session load failed", error)
+        }
     }
 
     /// Called (outside the actor, without waiting) when the server rejected
@@ -234,6 +365,7 @@ public actor SupabaseAuth {
     /// one that fails for lack of network or a server error keeps it for a
     /// later attempt.
     public func currentSession() async -> StoredSession? {
+        reloadIfUnreadable()
         guard let session = cached else { return nil }
         if session.expiresAt - now().timeIntervalSince1970 > 60 { return session }
         if let refreshing { return await refreshing.value }
