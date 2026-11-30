@@ -6094,12 +6094,30 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	/** Pairs of live leave records that already conflict or may conflict. */
 	function findLeaveOverlaps(events) {
 		const live = events.filter((event) => isLive(event) && chargesLeaveTime(event.eventType));
+		const byStart = live.map((_, index) => index).sort((a, b) => compareDateOnly(live[a].startDate, live[b].startDate) || a - b);
+		const found = [];
+		for (let p = 0; p < byStart.length; p += 1) {
+			const first = byStart[p];
+			for (let q = p + 1; q < byStart.length; q += 1) {
+				const second = byStart[q];
+				if (compareDateOnly(live[second].startDate, live[first].endDate) > 0) break;
+				const i = Math.min(first, second);
+				const j = Math.max(first, second);
+				const verdict = compareLeaveRecords(live[i], live[j]);
+				if (verdict !== "NONE") found.push({
+					i,
+					j,
+					verdict
+				});
+			}
+		}
+		found.sort((x, y) => x.i - y.i || x.j - y.j);
 		const conflicts = [];
 		const unresolved = [];
-		for (let i = 0; i < live.length; i += 1) for (let j = i + 1; j < live.length; j += 1) {
-			const verdict = compareLeaveRecords(live[i], live[j]);
-			if (verdict === "CONFLICT") conflicts.push([live[i].id, live[j].id]);
-			if (verdict === "UNRESOLVED") unresolved.push([live[i].id, live[j].id]);
+		for (const { i, j, verdict } of found) {
+			const pair = [live[i].id, live[j].id];
+			if (verdict === "CONFLICT") conflicts.push(pair);
+			else unresolved.push(pair);
 		}
 		return {
 			conflicts,
