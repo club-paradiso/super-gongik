@@ -7310,6 +7310,126 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			issues
 		};
 	}
+	const SALVAGE_COLLECTIONS = [
+		["events", serviceEventSchema],
+		["leaveAdjustments", leaveAdjustmentSchema],
+		["leaveSnapshots", leaveSnapshotSchema],
+		["imports", importRecordSchema],
+		["attendanceMonths", attendanceMonthSchema],
+		["compensationSnapshots", compensationSnapshotSchema]
+	];
+	const documentHeaderSchema = object({
+		schemaVersion: literal(3),
+		documentRevision: number().int().nonnegative(),
+		savedAt: string().datetime({ offset: true }).nullable(),
+		deviceId: string().min(1),
+		installationId: string().min(1).optional(),
+		profile: storedServiceProfileSchema.nullable()
+	});
+	function firstIssue(error) {
+		const issue = error.issues[0];
+		const path = issue?.path.join(".");
+		return path ? `${path}: ${issue?.message}` : issue?.message ?? "invalid";
+	}
+	/**
+	* Record-level recovery for a document that `decodeUserData` rejected
+	* (OPERATION LIBERATION 02-B, SG-DATA-02). Keeps every record that is valid on
+	* its own and consistent with the rest, and reports each one it leaves out.
+	*
+	* It never repairs or guesses: a record is kept exactly as stored or not at
+	* all. The document header and the profile must be valid, because every
+	* record hangs off the profile; if they are not, nothing is salvaged.
+	* Callers must keep the original bytes, since dropped records live only there.
+	*/
+	function salvageUserData(value) {
+		if (typeof value !== "object" || value === null || Array.isArray(value)) return {
+			kind: "INVALID",
+			reason: "문서가 객체가 아니에요."
+		};
+		const version = value.schemaVersion;
+		if (typeof version !== "number" || !Number.isInteger(version)) return {
+			kind: "INVALID",
+			reason: "schemaVersion이 없어요."
+		};
+		if (version > 3) return {
+			kind: "NEWER_VERSION",
+			foundVersion: version
+		};
+		let current = value;
+		for (let from = version; from < 3; from += 1) {
+			const migrate = MIGRATIONS[from];
+			if (!migrate) return {
+				kind: "INVALID",
+				reason: `schemaVersion ${version}에서 올릴 수 있는 마이그레이션이 없어요.`
+			};
+			current = migrate(current).value;
+		}
+		const header = documentHeaderSchema.safeParse(current);
+		if (!header.success) return {
+			kind: "INVALID",
+			reason: firstIssue(header.error)
+		};
+		const ownerId = header.data.profile?.id ?? null;
+		const dropped = [];
+		const kept = {};
+		for (const [name, schema] of SALVAGE_COLLECTIONS) {
+			const records = current[name];
+			if (!Array.isArray(records)) return {
+				kind: "INVALID",
+				reason: `${name}: 목록이 아니에요.`
+			};
+			const seen = /* @__PURE__ */ new Set();
+			const liveMonths = /* @__PURE__ */ new Set();
+			kept[name] = [];
+			records.forEach((record, index) => {
+				const rawId = typeof record === "object" && record !== null && typeof record.id === "string" ? record.id : null;
+				const drop = (reason) => dropped.push({
+					collection: name,
+					index,
+					id: rawId,
+					reason
+				});
+				const parsed = schema.safeParse(record);
+				if (!parsed.success) {
+					drop(firstIssue(parsed.error));
+					return;
+				}
+				const item = parsed.data;
+				if (seen.has(item.id)) {
+					drop("같은 id의 기록이 앞에 이미 있어요.");
+					return;
+				}
+				if (item.serviceProfileId !== ownerId) {
+					drop("저장된 복무 정보와 연결되지 않은 기록이에요.");
+					return;
+				}
+				if (name === "attendanceMonths" && item.deletedAt === null && item.month !== void 0) {
+					if (liveMonths.has(item.month)) {
+						drop(`${item.month} 근무일 확인이 앞에 이미 있어요.`);
+						return;
+					}
+					liveMonths.add(item.month);
+				}
+				seen.add(item.id);
+				kept[name].push(parsed.data);
+			});
+		}
+		const candidate = {
+			...header.data,
+			...kept
+		};
+		const parsed = userDataSchema.safeParse(candidate);
+		if (!parsed.success || dropped.length === 0) return {
+			kind: "INVALID",
+			reason: parsed.success ? "문서를 읽을 수 없어요." : firstIssue(parsed.error)
+		};
+		return {
+			kind: "SALVAGED",
+			data: parsed.data,
+			migratedFrom: version === 3 ? null : version,
+			dropped
+		};
+	}
 	function decodeUserDataText(text) {
 		try {
 			return decodeUserData(JSON.parse(text));
@@ -7396,6 +7516,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		if (typeof value !== "object" || value === null || Array.isArray(value)) return fail$2("FOREIGN_FILE", "슈퍼공익 백업 파일이 아니에요.");
 		const file = value;
+		if (file.format === void 0 && isStoredDocument(file)) return parseStoredDocument(file);
 		if (file.format !== "super-gongik.backup") return fail$2("FOREIGN_FILE", "슈퍼공익 백업 파일이 아니에요.");
 		const formatVersion = file.formatVersion;
 		if (typeof formatVersion === "number" && Number.isInteger(formatVersion) && formatVersion > 2) return fail$2("UNSUPPORTED_FORMAT_VERSION", `더 새로운 앱에서 만든 백업 형식(${formatVersion})이에요. 앱을 최신으로 업데이트한 뒤 복원해 주세요.`);
@@ -7430,12 +7551,61 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			data: decoded.data,
 			summary: summarizeUserData(decoded.data, exportedAt),
 			info: {
+				source: "BACKUP_FILE",
 				formatVersion,
 				exportedAt,
 				schemaVersion: dataVersion,
 				migratedFrom: decoded.migratedFrom,
 				migrationIssues: decoded.issues,
-				integrity
+				integrity,
+				dropped: []
+			}
+		};
+	}
+	/** The shape every on-device document has, whatever its schema version. */
+	function isStoredDocument(file) {
+		return typeof file.schemaVersion === "number" && typeof file.deviceId === "string" && typeof file.documentRevision === "number" && Array.isArray(file.events);
+	}
+	/**
+	* Accept a raw on-device document as a restore source. A readable one is
+	* restored as is; an unreadable one only for the records that can be read,
+	* and the preview lists every record left out.
+	*/
+	function parseStoredDocument(file) {
+		const exportedAt = typeof file.savedAt === "string" ? file.savedAt : "";
+		const schemaVersion = file.schemaVersion;
+		const decoded = decodeUserData(file);
+		if (decoded.kind === "NEWER_VERSION") return fail$2("NEWER_SCHEMA", `더 새로운 버전의 앱(데이터 형식 ${decoded.foundVersion})에서 저장한 데이터예요. 앱을 업데이트한 뒤 복원해 주세요.`);
+		if (decoded.kind === "OK") return {
+			ok: true,
+			data: decoded.data,
+			summary: summarizeUserData(decoded.data, exportedAt),
+			info: {
+				source: "STORED_DOCUMENT",
+				formatVersion: null,
+				exportedAt,
+				schemaVersion,
+				migratedFrom: decoded.migratedFrom,
+				migrationIssues: decoded.issues,
+				integrity: "NOT_PRESENT",
+				dropped: []
+			}
+		};
+		const salvaged = salvageUserData(file);
+		if (salvaged.kind !== "SALVAGED") return fail$2("INVALID_STRUCTURE", `저장본을 읽을 수 없어요 (${decoded.reason}).`);
+		return {
+			ok: true,
+			data: salvaged.data,
+			summary: summarizeUserData(salvaged.data, exportedAt),
+			info: {
+				source: "STORED_DOCUMENT",
+				formatVersion: null,
+				exportedAt,
+				schemaVersion,
+				migratedFrom: salvaged.migratedFrom,
+				migrationIssues: [],
+				integrity: "NOT_PRESENT",
+				dropped: salvaged.dropped
 			}
 		};
 	}
@@ -8396,6 +8566,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		previous: "super-gongik:data:v2:previous",
 		preRestore: "super-gongik:data:v2:pre-restore",
 		/**
+		* The document as it was before a schema migration, one key per source
+		* version (`…:v2`). Written once, never overwritten, removed only by a wipe.
+		*/
+		preMigrationPrefix: "super-gongik:data:v2:pre-migration:v",
+		/**
 		* The restore point before the latest one (02-B, SG-DATA-05). Retention is
 		* explicit: the newest two restore points; a full wipe removes both.
 		*/
@@ -8434,13 +8609,35 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		*/
 		async function quarantine(raw, suffix = "") {
 			try {
-				const keys = storage.keys ? await storage.keys() : [];
-				for (const key of keys) if (key.startsWith(STORAGE_KEYS.quarantinePrefix) && await storage.getItem(key) === raw) return key;
+				const existing = (storage.keys ? await storage.keys() : []).filter((key) => key.startsWith(STORAGE_KEYS.quarantinePrefix)).sort();
+				for (const key of existing) if (await storage.getItem(key) === raw) return key;
+				const removable = existing.slice(1, Math.max(1, existing.length - 1));
 				const key = `${STORAGE_KEYS.quarantinePrefix}${context.now()}${suffix}`;
-				await storage.setItem(key, raw);
+				try {
+					await storage.setItem(key, raw);
+				} catch (error) {
+					if (removable.length === 0) throw error;
+					for (const old of removable) await storage.removeItem(old);
+					removable.length = 0;
+					await storage.setItem(key, raw);
+				}
+				for (const old of removable) await storage.removeItem(old).catch(() => void 0);
 				return key;
 			} catch {
 				return null;
+			}
+		}
+		/**
+		* Keep the pre-migration document under its own key, once. Returns an issue
+		* to show when that copy could not be written.
+		*/
+		async function keepPreMigration(raw, fromVersion) {
+			const key = `${STORAGE_KEYS.preMigrationPrefix}${fromVersion}`;
+			try {
+				if (await storage.getItem(key) === null) await storage.setItem(key, raw);
+				return null;
+			} catch {
+				return "이전 형식의 원본을 따로 보관하지 못했어요. 지금 백업 파일을 내려받아 두는 것을 권해요.";
 			}
 		}
 		/** `documentRevision` of a readable document, or null if unreadable. */
@@ -8503,13 +8700,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (decoded.kind === "OK") {
 					lastGood = raw;
 					lastGoodRevision = decoded.data.documentRevision;
-					return decoded.migratedFrom === null ? {
+					if (decoded.migratedFrom === null) return {
 						kind: "LOADED",
 						data: decoded.data
-					} : {
+					};
+					const keepIssue = await keepPreMigration(raw, decoded.migratedFrom);
+					return {
 						kind: "MIGRATED",
 						data: decoded.data,
-						issues: decoded.issues
+						issues: keepIssue ? [...decoded.issues, keepIssue] : decoded.issues
 					};
 				}
 				if (decoded.kind === "NEWER_VERSION") return {
@@ -8524,6 +8723,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				};
 				const previousRaw = await storage.getItem(STORAGE_KEYS.previous);
 				const previous = previousRaw ? decodeUserDataText(previousRaw) : null;
+				const salvaged = salvageUserData(parseJson(raw));
+				if (salvaged.kind === "SALVAGED") return {
+					kind: "PARTIAL",
+					data: salvaged.data,
+					reason: decoded.reason,
+					dropped: salvaged.dropped,
+					previousAvailable: previous?.kind === "OK",
+					...where
+				};
 				if (previous?.kind === "OK") return {
 					kind: "RECOVERED",
 					data: previous.data,
@@ -8603,6 +8811,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				for (const key of targets) await storage.removeItem(key);
 			}
 		};
+	}
+	function parseJson(text) {
+		try {
+			return JSON.parse(text);
+		} catch {
+			return;
+		}
 	}
 
 //#endregion
@@ -9194,6 +9409,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function hasRecords(data) {
 		return data.profile !== null || data.events.length > 0 || data.leaveAdjustments.length > 0 || data.leaveSnapshots.length > 0 || data.imports.length > 0 || data.attendanceMonths.length > 0 || data.compensationSnapshots.length > 0;
 	}
+	/**
+	* True when the live key holds the only copy of unreadable bytes, so writing
+	* would destroy them. A PARTIAL load is written back only by the user's next
+	* change; until then the original also stays at the live key.
+	*/
+	function holdsOnlyCopy(outcome) {
+		return (outcome.kind === "RECOVERED" || outcome.kind === "CORRUPT" || outcome.kind === "PARTIAL") && outcome.quarantineInPlace;
+	}
+	function noticeOf(outcome) {
+		return outcome.kind === "EMPTY" || outcome.kind === "LOADED" ? null : outcome;
+	}
 	const QUARANTINE_IN_PLACE_MESSAGE = "읽지 못한 저장본을 따로 보관할 공간이 없어, 그 원본을 지키려고 수정을 막았어요. 원본은 그대로 있어요. 기기 저장 공간을 확보한 뒤 새로고침해 주세요.";
 	function createUserDataStore(options) {
 		const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -9248,11 +9474,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				}
 				let data = outcome.data;
 				let lastError = null;
-				if ((outcome.kind === "RECOVERED" || outcome.kind === "CORRUPT") && outcome.quarantineInPlace) {
+				if (holdsOnlyCopy(outcome)) {
 					publish({
 						phase: "READY",
 						data,
-						notice: outcome,
+						notice: noticeOf(outcome),
 						readOnly: true,
 						lastError: QUARANTINE_IN_PLACE_MESSAGE
 					});
@@ -9336,7 +9562,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					message: "다른 탭에서 더 새로운 앱 버전이 데이터를 저장했어요. 덮어쓰지 않도록 수정을 막았어요. 새로고침해 주세요."
 				};
 			}
-			if ((stored.kind === "RECOVERED" || stored.kind === "CORRUPT") && stored.quarantineInPlace) return {
+			if (holdsOnlyCopy(stored)) return {
 				ok: false,
 				message: QUARANTINE_IN_PLACE_MESSAGE
 			};

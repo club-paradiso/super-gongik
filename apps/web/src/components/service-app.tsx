@@ -23,12 +23,14 @@ import { HomeTab, serviceStateLabel } from "@/components/home-tab";
 import { MoneyTab } from "@/components/money-tab";
 import { Onboarding } from "@/components/onboarding";
 import { ProfileTab } from "@/components/profile-tab";
+import { RecoveryScreen } from "@/components/recovery-screen";
 import { StorageHealthNotice } from "@/components/storage-health";
 import { StorageNotice } from "@/components/storage-notice";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { useAppData } from "@/hooks/use-app-data";
 import { useSeoulToday } from "@/hooks/use-seoul-today";
 import { buildHomeModel } from "@/lib/home-model";
+import { recoveryReason } from "@/lib/recovery-copy";
 import { buildAppProjection } from "@/lib/projections";
 
 type AppTab = "home" | "calendar" | "money" | "profile";
@@ -58,6 +60,8 @@ const TABS: Array<{ key: AppTab; label: string; icon: typeof Home }> = [
 
 export function ServiceApp() {
   const { snapshot, store } = useAppData();
+  // An explicit "start fresh" after unreadable data; never the default.
+  const [startFresh, setStartFresh] = useState(false);
 
   if (snapshot.phase === "LOADING") {
     return (
@@ -87,6 +91,19 @@ export function ServiceApp() {
       />
     </>
   );
+
+  const recovery = startFresh ? null : recoveryReason(snapshot);
+  if (recovery) {
+    return (
+      <RecoveryScreen
+        data={snapshot.data}
+        notice={notice}
+        onStartFresh={() => setStartFresh(true)}
+        reason={recovery}
+        store={store}
+      />
+    );
+  }
 
   if (!snapshot.data.profile) {
     return (
