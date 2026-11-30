@@ -7634,6 +7634,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}]
 		};
 	}
+	const STALE_RECORD_MESSAGE = "이 기록이 다른 탭이나 기기에서 먼저 바뀌었어요. 덮어쓰지 않았어요. 최신 내용을 확인한 뒤 다시 해 주세요.";
+	function stale() {
+		return {
+			ok: false,
+			errors: [{
+				code: "STALE_RECORD",
+				message: STALE_RECORD_MESSAGE
+			}]
+		};
+	}
+	function differs(record, expected) {
+		return record.updatedAt !== expected.updatedAt || expected.revision !== void 0 && record.revision !== expected.revision;
+	}
 	function requireProfile(data) {
 		return data.profile;
 	}
@@ -7664,9 +7677,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return fail$1("소집일과 소집해제 예정일을 다시 확인해 주세요.");
 		}
 	}
-	function editProfile(data, input, context) {
+	function editProfile(data, input, context, expected) {
 		const current = requireProfile(data);
 		if (!current) return fail$1("복무 프로필이 없어요.");
+		if (expected && differs(current, expected)) return stale();
 		try {
 			const profile = profileAfterEdit(current, updateServiceProfile(current, input, context.now));
 			return {
@@ -7724,9 +7738,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			value: event
 		};
 	}
-	function updateServiceEvent(data, id, draftInput, context) {
+	function updateServiceEvent(data, id, draftInput, context, expected) {
 		const profile = requireProfile(data);
 		const existing = data.events.find((event) => event.id === id);
+		if (expected && existing && (!isLive(existing) || differs(existing, expected))) return stale();
 		if (!profile || !existing || !isLive(existing)) return fail$1("수정할 기록을 찾지 못했어요.");
 		const validation = validateServiceEventDraft(draftInput, {
 			existingEvents: data.events,
@@ -7751,8 +7766,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			value: updated
 		};
 	}
-	function deleteServiceEvent(data, id, context) {
+	function deleteServiceEvent(data, id, context, expected) {
 		const existing = data.events.find((event) => event.id === id);
+		if (expected && existing && (!isLive(existing) || differs(existing, expected))) return stale();
 		if (!existing || !isLive(existing)) return fail$1("삭제할 기록을 찾지 못했어요.");
 		const deleted = {
 			...existing,
@@ -7768,9 +7784,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			value: deleted
 		};
 	}
-	function restoreServiceEvent(data, id, context) {
+	function restoreServiceEvent(data, id, context, expected) {
 		const profile = requireProfile(data);
 		const existing = data.events.find((event) => event.id === id);
+		if (expected && existing && (isLive(existing) || differs(existing, expected))) return stale();
 		if (!profile || !existing || isLive(existing)) return fail$1("되돌릴 기록을 찾지 못했어요.");
 		const validation = validateServiceEventDraft(existing, {
 			existingEvents: data.events,
@@ -8026,8 +8043,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			value: parsed.data
 		};
 	}
-	function deleteLeaveAdjustment(data, id, context) {
+	function deleteLeaveAdjustment(data, id, context, expected) {
 		const existing = data.leaveAdjustments.find((item) => item.id === id);
+		if (expected && existing && (!isLive(existing) || differs(existing, expected))) return stale();
 		if (!existing || !isLive(existing)) return fail$1("보정 기록을 찾지 못했어요.");
 		return {
 			ok: true,
@@ -8046,10 +8064,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* Create or replace the single live attendance confirmation for a month.
 	* Replacing bumps the revision of the same record so merges stay ordered.
 	*/
-	function saveAttendanceMonth(data, input, context) {
+	function saveAttendanceMonth(data, input, context, expected) {
 		const profile = requireProfile(data);
 		if (!profile) return fail$1("복무 프로필을 먼저 만들어 주세요.");
 		const existing = data.attendanceMonths.find((item) => isLive(item) && item.month === input.month);
+		if (expected !== void 0) {
+			if (expected === null ? existing !== void 0 : !existing || differs(existing, expected)) return stale();
+		}
 		const parsed = attendanceMonthSchema.safeParse({
 			month: input.month,
 			nonWorkingDates: [...new Set(input.nonWorkingDates)].sort(),
@@ -8105,8 +8126,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			value: parsed.data
 		};
 	}
-	function deleteCompensationSnapshot(data, id, context) {
+	function deleteCompensationSnapshot(data, id, context, expected) {
 		const existing = data.compensationSnapshots.find((item) => item.id === id);
+		if (expected && existing && (!isLive(existing) || differs(existing, expected))) return stale();
 		if (!existing || !isLive(existing)) return fail$1("저장된 계산을 찾지 못했어요.");
 		return {
 			ok: true,
@@ -9275,13 +9297,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			return exclusive(async () => {
 				for (let attempt = 1;; attempt += 1) {
 					const ready = await writableBase();
-					if (!ready.ok) return {
-						ok: false,
-						errors: [{
-							code: "INVALID_FIELD",
-							message: ready.message
-						}]
-					};
+					if (!ready.ok) {
+						if (snapshot.phase === "READY" && snapshot.lastError !== ready.message) publish({
+							...snapshot,
+							lastError: ready.message
+						});
+						return {
+							ok: false,
+							errors: [{
+								code: "INVALID_FIELD",
+								message: ready.message
+							}]
+						};
+					}
 					const base = ready.base;
 					const result = command(base, {
 						now: now().toISOString(),

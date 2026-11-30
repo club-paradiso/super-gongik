@@ -12,6 +12,8 @@ import { useMemo, useState } from "react";
 import {
   addMonthsToYearMonth,
   deleteCompensationSnapshot,
+  versionOf,
+  type RecordVersion,
   isLive,
   saveAttendanceMonth,
   saveCompensationSnapshot,
@@ -563,6 +565,7 @@ export function MoneyTab({
                             current,
                             snapshot.id,
                             context,
+                            versionOf(snapshot),
                           ),
                         )
                       }
@@ -619,6 +622,11 @@ function AttendanceEditor({
   >(new Map((existing?.dayOverrides ?? []).map((item) => [item.date, item])));
   const [hadAbsence, setHadAbsence] = useState(
     existing?.hadNonPayableAbsence ?? false,
+  );
+  // The confirmation this editor opened on (null: none yet), so a save never
+  // silently replaces one saved meanwhile in another tab (SG-DATA-04).
+  const [openedOn, setOpenedOn] = useState<RecordVersion | null>(
+    existing ? versionOf(existing) : null,
   );
   const [nonPayableDates, setNonPayableDates] = useState<Set<DateOnly>>(
     new Set(existing?.nonPayableDates ?? []),
@@ -692,8 +700,10 @@ function AttendanceEditor({
           evaluation,
         ),
         context,
+        openedOn,
       ),
     );
+    if (result.ok) setOpenedOn(versionOf(result.value));
     onMessage(
       result.ok
         ? "이 달 근무일 확인을 저장했어요."

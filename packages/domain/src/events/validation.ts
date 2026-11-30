@@ -35,7 +35,9 @@ export type EventIssueCode =
   | "DAY_COUNT_WEEKEND_ONLY"
   | "DAY_COUNT_WORK_PATTERN_UNCONFIRMED"
   | "COMPENSATION_ABSENCE_MUST_BE_ALL_DAY"
-  | "SICK_CATEGORY_NOT_SICK_LEAVE";
+  | "SICK_CATEGORY_NOT_SICK_LEAVE"
+  /** The record changed after the editor opened it (SG-DATA-04). */
+  | "STALE_RECORD";
 
 export type EventIssue = {
   code: EventIssueCode;

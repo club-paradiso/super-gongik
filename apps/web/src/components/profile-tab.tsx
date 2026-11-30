@@ -12,6 +12,8 @@ import {
   assessExpectedDischargeDate,
   calculateExpectedDischargeDate,
   editProfile,
+  versionOf,
+  type RecordVersion,
   isDateOnly,
   type PriorServiceBasis,
   type DateOnly,
@@ -241,6 +243,10 @@ function ProfileForm({
   saved: boolean;
   onSaved: (saved: boolean) => void;
 }) {
+  // The profile version this form opened on (SG-DATA-04).
+  const [openedOn, setOpenedOn] = useState<RecordVersion>(() =>
+    versionOf(profile),
+  );
   const [callUpDate, setCallUpDate] = useState<string>(profile.callUpDate);
   const [expectedDischargeDate, setExpectedDischargeDate] = useState<string>(
     profile.expectedDischargeDate,
@@ -437,10 +443,13 @@ function ProfileForm({
           serviceDayMetrics,
         },
         context,
+        openedOn,
       ),
     );
-    if (result.ok) onSaved(true);
-    else
+    if (result.ok) {
+      setOpenedOn(versionOf(result.value));
+      onSaved(true);
+    } else
       setError(
         result.errors[0]?.message ??
           "입력한 날짜·근무시간(1~24시간)·통근비를 다시 확인해 주세요.",

@@ -49,6 +49,45 @@ function fail(message: string): { ok: false; errors: EventIssue[] } {
   return { ok: false, errors: [{ code: "INVALID_FIELD", message }] };
 }
 
+/**
+ * The version of a record an editor or list showed the user
+ * (OPERATION LIBERATION 02-B, SG-DATA-04). Commands that take one refuse to
+ * write when the stored record no longer matches it, instead of silently
+ * overwriting a newer edit from another tab, another device or a restore.
+ * Records carry `revision` + `updatedAt`; the profile only `updatedAt`.
+ * Omitting it keeps the old behaviour (used by callers that hold no copy).
+ */
+export type RecordVersion = { revision?: number; updatedAt: string };
+
+export function versionOf(record: {
+  revision?: number;
+  updatedAt: string;
+}): RecordVersion {
+  return record.revision === undefined
+    ? { updatedAt: record.updatedAt }
+    : { revision: record.revision, updatedAt: record.updatedAt };
+}
+
+export const STALE_RECORD_MESSAGE =
+  "이 기록이 다른 탭이나 기기에서 먼저 바뀌었어요. 덮어쓰지 않았어요. 최신 내용을 확인한 뒤 다시 해 주세요.";
+
+function stale(): { ok: false; errors: EventIssue[] } {
+  return {
+    ok: false,
+    errors: [{ code: "STALE_RECORD", message: STALE_RECORD_MESSAGE }],
+  };
+}
+
+function differs(
+  record: { revision?: number; updatedAt: string },
+  expected: RecordVersion,
+): boolean {
+  return (
+    record.updatedAt !== expected.updatedAt ||
+    (expected.revision !== undefined && record.revision !== expected.revision)
+  );
+}
+
 function requireProfile(data: UserData): ServiceProfile | null {
   return data.profile;
 }
@@ -85,9 +124,11 @@ export function editProfile(
   data: UserData,
   input: ServiceProfileInput,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult<ServiceProfile> {
   const current = requireProfile(data);
   if (!current) return fail("복무 프로필이 없어요.");
+  if (expected && differs(current, expected)) return stale();
   try {
     const profile = profileAfterEdit(
       current,
@@ -152,9 +193,16 @@ export function updateServiceEvent(
   id: string,
   draftInput: unknown,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult<ServiceEvent> {
   const profile = requireProfile(data);
   const existing = data.events.find((event) => event.id === id);
+  if (
+    expected &&
+    existing &&
+    (!isLive(existing) || differs(existing, expected))
+  )
+    return stale();
   if (!profile || !existing || !isLive(existing)) {
     return fail("수정할 기록을 찾지 못했어요.");
   }
@@ -186,8 +234,15 @@ export function deleteServiceEvent(
   data: UserData,
   id: string,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult<ServiceEvent> {
   const existing = data.events.find((event) => event.id === id);
+  if (
+    expected &&
+    existing &&
+    (!isLive(existing) || differs(existing, expected))
+  )
+    return stale();
   if (!existing || !isLive(existing))
     return fail("삭제할 기록을 찾지 못했어요.");
   const deleted: ServiceEvent = {
@@ -209,9 +264,12 @@ export function restoreServiceEvent(
   data: UserData,
   id: string,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult<ServiceEvent> {
   const profile = requireProfile(data);
   const existing = data.events.find((event) => event.id === id);
+  if (expected && existing && (isLive(existing) || differs(existing, expected)))
+    return stale();
   if (!profile || !existing || isLive(existing)) {
     return fail("되돌릴 기록을 찾지 못했어요.");
   }
@@ -607,8 +665,15 @@ export function deleteLeaveAdjustment(
   data: UserData,
   id: string,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult {
   const existing = data.leaveAdjustments.find((item) => item.id === id);
+  if (
+    expected &&
+    existing &&
+    (!isLive(existing) || differs(existing, expected))
+  )
+    return stale();
   if (!existing || !isLive(existing)) return fail("보정 기록을 찾지 못했어요.");
   return {
     ok: true,
@@ -638,12 +703,24 @@ export function saveAttendanceMonth(
   data: UserData,
   input: AttendanceMonthInput,
   context: CommandContext,
+  /**
+   * The live confirmation the editor opened on, `null` when the month had
+   * none yet. Omit to skip the check.
+   */
+  expected?: RecordVersion | null,
 ): CommandResult<AttendanceMonth> {
   const profile = requireProfile(data);
   if (!profile) return fail("복무 프로필을 먼저 만들어 주세요.");
   const existing = data.attendanceMonths.find(
     (item) => isLive(item) && item.month === input.month,
   );
+  if (expected !== undefined) {
+    const moved =
+      expected === null
+        ? existing !== undefined
+        : !existing || differs(existing, expected);
+    if (moved) return stale();
+  }
   const parsed = attendanceMonthSchema.safeParse({
     month: input.month,
     nonWorkingDates: [...new Set(input.nonWorkingDates)].sort(),
@@ -722,8 +799,15 @@ export function deleteCompensationSnapshot(
   data: UserData,
   id: string,
   context: CommandContext,
+  expected?: RecordVersion,
 ): CommandResult {
   const existing = data.compensationSnapshots.find((item) => item.id === id);
+  if (
+    expected &&
+    existing &&
+    (!isLive(existing) || differs(existing, expected))
+  )
+    return stale();
   if (!existing || !isLive(existing))
     return fail("저장된 계산을 찾지 못했어요.");
   return {
