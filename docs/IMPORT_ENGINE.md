@@ -66,6 +66,13 @@ Planned adapters:
 - text PDF: local positioned-text table extraction with the same shape gate
 - scanned PDF: explicit OCR path, with a privacy notice before any server-assisted processing
 
+Input handling shared by the adapters:
+
+- CSV/TSV bytes are decoded strictly: a BOM decides (UTF-8, UTF-16LE/BE), otherwise valid UTF-8, otherwise valid CP949/EUC-KR (WHATWG `euc-kr`). Bytes valid in neither are refused with a message instead of being decoded with replacement characters. A runtime whose `euc-kr` decoder lacks the CP949 extension (Node's ICU) refuses such files rather than corrupting them. The native client decodes UTF-8 or CP949 itself before calling the shared parser.
+- Dates are civil dates: `2026-03-05`, `2026.3.5`, `2026. 3. 5.`, `2026/03/05(목)`, `2026년 3월 5일`, `20260305`, each optionally followed by a wall-clock time. Times with a zone or offset, two-digit years and bare numbers (spreadsheet serials without a date format) are not guessed. Impossible dates (`2026-02-30`) are reported as such.
+- XLSX formula cells use only the value the spreadsheet app cached; formulas are never evaluated.
+- Web: files over 10MB are refused (the native picker has the same limit), and XLSX/HWPX archives whose central directory declares more than 10,000 entries or 256MB uncompressed are refused before inflation.
+
 ## Column mapping
 
 Examples of supported source labels:
@@ -94,6 +101,14 @@ Initial deterministic mappings include:
 - 훈련소 / 군사교육소집 -> `TRAINING`
 
 Unknown labels remain unresolved. They are not coerced to a nearby category.
+
+Every event row carries a classification level (`EXACT`, `NORMALIZED`, `HALF_DAY_RECOGNIZED`, `AMBIGUOUS`, `CONFLICTING`, `UNKNOWN`, `USER_CONFIRMED`) and the original cell text. Only the first three are pre-selected:
+
+- Short fragments (`휴가`, `연`, `가`, `병`) are never matched against longer labels; they stay `UNKNOWN`.
+- A cell that merely contains one known label (`개인 연가`) is `AMBIGUOUS`: the type is proposed but the row is not pre-selected. A cell naming several types (`연가/병가`) is `CONFLICTING` and gets no type.
+- Half-day annual-leave notations (`반가`, `반차`, `반일연가`, `연가(반일)`, `반일연차`, each optionally with `오전`/`오후`) become the HALF_DAY unit. A bare `반일`, `오전연가`, or a half-day mark on a type without a half-day unit (`병가(반일)`) is blocked; the latter is never committed as a whole day without minutes.
+- A half-day label whose duration column says something else (`반가` + `1일` or `4시간`) is `CONFLICTING`.
+- Choosing a type in the preview marks the row `USER_CONFIRMED`.
 
 ## Import metadata
 

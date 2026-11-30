@@ -117,6 +117,13 @@ type PostgrestLikeError = {
   message?: string;
 } | null;
 
+/**
+ * SQLSTATEs the quota migration raises (`supabase/migrations/*_sync_quotas.sql`):
+ * SGQ01 records, SGQ02 record size, SGQ03 account storage, SGQ04 push size,
+ * SGQ05 backup size, SGQ06 backup storage.
+ */
+const QUOTA_CODE = /^SGQ\d\d$/;
+
 /** Map a Supabase/PostgREST failure to a sanitized category. */
 export function categorize(
   status: number,
@@ -124,6 +131,7 @@ export function categorize(
 ): TransportErrorCategory {
   const code = error?.code ?? "";
   if (status === 0) return "NETWORK";
+  if (QUOTA_CODE.test(code)) return "QUOTA_EXCEEDED";
   if (
     status === 401 ||
     code === "28000" ||
@@ -145,6 +153,7 @@ function fail(status: number, error: PostgrestLikeError): never {
   throw new SyncTransportError(
     category,
     `${category}${error?.code ? ` (${error.code})` : ""}`,
+    error?.code || null,
   );
 }
 

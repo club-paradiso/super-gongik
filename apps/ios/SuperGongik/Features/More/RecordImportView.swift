@@ -326,6 +326,8 @@ struct CSVExportSection: View {
     @State private var document: BackupDocument?
     @State private var fileName = ""
     @State private var exporting = false
+    /// A failed export used to be silent (logged only).
+    @State private var failure: String?
 
     var body: some View {
         Section {
@@ -333,15 +335,23 @@ struct CSVExportSection: View {
                 .disabled(model.document?.events.isEmpty ?? true)
             Button { Task { await prepare("leave", "super-gongik-leave-ledger") } } label: { Label("연가 내역 CSV", systemImage: "list.bullet.rectangle") }
                 .disabled(model.projection?.ledger?.entries.isEmpty ?? true)
+            if let failure {
+                Text(failure).font(SGTypography.caption).foregroundStyle(.sg(SGColor.danger))
+            }
         } footer: {
             Text("표 계산 앱에서 열어 볼 수 있는 파일이에요. 복원에는 전체 백업(JSON)을 쓰세요.")
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText,
-                      defaultFilename: fileName) { _ in }
+                      defaultFilename: fileName) { result in
+            if case .failure(let error) = result, (error as NSError).code != NSUserCancelledError {
+                failure = "CSV 파일을 저장하지 못했어요. 기록은 그대로 있어요. 다시 시도해 주세요."
+            }
+        }
     }
 
     private func prepare(_ kind: String, _ prefix: String) async {
         guard let runtime = model.core else { return }
+        failure = nil
         do {
             let data = try await runtime.callJSON("exportCsv", [kind, model.today.description])
             let text = try JSONDecoder().decode(String.self, from: data)
@@ -352,6 +362,7 @@ struct CSVExportSection: View {
             exporting = true
         } catch {
             AppLog.error("csv export failed: \(error)")
+            failure = "CSV 파일을 만들지 못했어요. 기록은 그대로 있어요. 다시 시도해 주세요."
         }
     }
 }

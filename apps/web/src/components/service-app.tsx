@@ -24,6 +24,7 @@ import { MoneyTab } from "@/components/money-tab";
 import { Onboarding } from "@/components/onboarding";
 import { ProfileTab } from "@/components/profile-tab";
 import { RecoveryScreen } from "@/components/recovery-screen";
+import { StorageHealthNotice } from "@/components/storage-health";
 import { StorageNotice } from "@/components/storage-notice";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { useAppData } from "@/hooks/use-app-data";
@@ -77,11 +78,18 @@ export function ServiceApp() {
   }
 
   const notice = (
-    <StorageNotice
-      lastError={snapshot.lastError}
-      notice={snapshot.notice}
-      store={store}
-    />
+    <>
+      <StorageNotice
+        lastError={snapshot.lastError}
+        notice={snapshot.notice}
+        store={store}
+      />
+      <StorageHealthNotice
+        data={snapshot.data}
+        lastError={snapshot.lastError}
+        otherNoticeShown={Boolean(snapshot.notice || snapshot.lastError)}
+      />
+    </>
   );
 
   const recovery = startFresh ? null : recoveryReason(snapshot);
@@ -212,7 +220,7 @@ function Dashboard({
           <p className="rail-privacy">
             <LockKeyhole aria-hidden="true" size={18} />
             <PrivacyLine />{" "}
-            <Link className="privacy-link" href="/privacy">
+            <Link className="privacy-link" href="/privacy" prefetch={false}>
               개인정보 처리 안내
             </Link>
           </p>

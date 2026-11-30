@@ -129,6 +129,13 @@ export type TransportErrorCategory =
   /** Server rejected or failed the request (5xx, constraint). */
   | "SERVER"
   | "RATE_LIMITED"
+  /**
+   * The server refused the write because the account's cloud storage limit
+   * would be exceeded (supabase/migrations/*_sync_quotas.sql, SQLSTATE
+   * `SGQnn` in `code`). Nothing of the refused request was written. Retrying
+   * the same request cannot succeed until the account's cloud data shrinks.
+   */
+  | "QUOTA_EXCEEDED"
   /** The response did not have the expected shape. */
   | "INVALID_RESPONSE"
   | "NOT_FOUND";
@@ -137,6 +144,8 @@ export class SyncTransportError extends Error {
   constructor(
     readonly category: TransportErrorCategory,
     message: string = category,
+    /** Server error code (e.g. a SQLSTATE), never a server message. */
+    readonly code: string | null = null,
   ) {
     super(message);
     this.name = "SyncTransportError";

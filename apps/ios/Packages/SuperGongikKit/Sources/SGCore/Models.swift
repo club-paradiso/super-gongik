@@ -17,6 +17,15 @@ public struct StoreSnapshot: Decodable, Sendable {
     public let lastError: String?
 
     public var isReady: Bool { phase == "READY" }
+
+    /// The store could not read device storage when it opened
+    /// (`controller.ts` load): an empty, read-only document with an error and
+    /// no load notice. Nothing was read and nothing will be written; the
+    /// screens must not offer onboarding over it. Only meaningful for the
+    /// snapshot `open()` returns: dismissing a notice later can look alike.
+    public var storageUnreadableAtOpen: Bool {
+        isReady && readOnly == true && notice == nil && lastError != nil
+    }
 }
 
 /// `LoadOutcome` other than EMPTY/LOADED (repository.ts).

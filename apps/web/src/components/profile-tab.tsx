@@ -29,6 +29,7 @@ import {
 import { BackupPanel, downloadFullBackup } from "@/components/backup-panel";
 import { CloudSyncPanel } from "@/components/cloud-sync-panel";
 import { RecordImportPanel } from "@/components/record-import-panel";
+import { StorageStatusPanel } from "@/components/storage-health";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { useCloud } from "@/hooks/use-cloud";
@@ -120,6 +121,8 @@ export function ProfileTab({
           </div>
         </section>
 
+        <StorageStatusPanel data={data} />
+
         <BackupPanel
           data={data}
           incoming={cloudBackup}
@@ -139,7 +142,7 @@ export function ProfileTab({
         />
         <p className="field-hint">
           어떤 정보를 어디에 저장하고 언제 기기 밖으로 보내는지:{" "}
-          <Link className="privacy-link" href="/privacy">
+          <Link className="privacy-link" href="/privacy" prefetch={false}>
             개인정보 처리 안내
           </Link>
         </p>

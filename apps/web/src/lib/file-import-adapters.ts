@@ -1,7 +1,7 @@
 import {
   assessTableHeaders,
   makeUniqueHeaders,
-  parseDelimitedText,
+  parseDelimitedBytes,
   type ImportSourceFormat,
   type TabularAdapterResult,
   type TabularCell,
@@ -61,6 +61,63 @@ export class PdfOcrRequiredError extends Error {
   }
 }
 
+/** Same ceiling as the native picker (RecordImportView). */
+export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+/** XLSX and HWPX are ZIP archives; bound what they may expand to. */
+const MAX_ZIP_ENTRIES = 10_000;
+const MAX_ZIP_EXPANDED_BYTES = 256 * 1024 * 1024;
+
+const ZIP_TOO_LARGE =
+  "압축을 풀면 너무 커지는 파일이라 열지 않았어요. 원본 파일을 확인해 주세요.";
+
+/**
+ * Reject a ZIP whose central directory declares too many entries or too many
+ * uncompressed bytes, before any of it is inflated. Bytes without a ZIP end
+ * record are left to the format parser, which reports them as unreadable.
+ * The ZIP parser itself rejects an entry whose inflated size differs from
+ * the declared one.
+ */
+export function assertZipExpansionWithinLimits(bytes: Uint8Array): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const lowest = Math.max(0, bytes.length - 22 - 0xffff);
+  let end = -1;
+  for (let offset = bytes.length - 22; offset >= lowest; offset -= 1) {
+    if (view.getUint32(offset, true) === 0x06054b50) {
+      end = offset;
+      break;
+    }
+  }
+  if (end < 0) return;
+
+  const entries = view.getUint16(end + 10, true);
+  const directoryOffset = view.getUint32(end + 16, true);
+  // ZIP64 markers: sizes beyond what this importer needs.
+  if (entries === 0xffff || directoryOffset === 0xffffffff) {
+    throw new Error(ZIP_TOO_LARGE);
+  }
+  if (entries > MAX_ZIP_ENTRIES) throw new Error(ZIP_TOO_LARGE);
+
+  let offset = directoryOffset;
+  let expanded = 0;
+  for (let index = 0; index < entries; index += 1) {
+    if (
+      offset + 46 > bytes.length ||
+      view.getUint32(offset, true) !== 0x02014b50
+    ) {
+      return;
+    }
+    const size = view.getUint32(offset + 24, true);
+    if (size === 0xffffffff) throw new Error(ZIP_TOO_LARGE);
+    expanded += size;
+    if (expanded > MAX_ZIP_EXPANDED_BYTES) throw new Error(ZIP_TOO_LARGE);
+    offset +=
+      46 +
+      view.getUint16(offset + 28, true) +
+      view.getUint16(offset + 30, true) +
+      view.getUint16(offset + 32, true);
+  }
+}
+
 function fileExtension(name: string) {
   const match = name.toLowerCase().match(/\.([a-z0-9]+)$/);
   return match?.[1] ?? "";
@@ -100,9 +157,37 @@ function cellText(value: TabularCell) {
   return String(value).trim();
 }
 
+/**
+ * The value a spreadsheet app cached for a formula cell when it last saved
+ * the file. Formulas are never evaluated here: a formula without a cached
+ * value reads as empty, and an error value reads as its code (`#REF!`).
+ */
+function cachedFormulaResult(result: unknown): TabularCell {
+  if (result instanceof Date) return result;
+  if (typeof result === "string") return result.trim();
+  if (typeof result === "boolean") return result;
+  if (typeof result === "number") {
+    return Number.isFinite(result) ? String(result) : "";
+  }
+  if (result !== null && typeof result === "object" && "error" in result) {
+    return String((result as { error: unknown }).error);
+  }
+  return "";
+}
+
 function excelCellValue(cell: Cell): TabularCell {
-  if (cell.value instanceof Date) return cell.value;
-  if (typeof cell.value === "boolean") return cell.value;
+  const value = cell.value;
+  if (value instanceof Date) return value;
+  if (typeof value === "boolean") return value;
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    ("formula" in value || "sharedFormula" in value)
+  ) {
+    // `cell.text` of a date result is Date#toString(), which depends on the
+    // reader's time zone and is not a date the importer can read.
+    return cachedFormulaResult((value as { result?: unknown }).result);
+  }
   return cell.text.trim();
 }
 
@@ -194,10 +279,17 @@ export async function parseXlsxFile(
 ): Promise<TabularAdapterResult> {
   const { Workbook } = await import("exceljs");
   const workbook = new Workbook();
-  const buffer = (await file.arrayBuffer()) as unknown as Parameters<
-    typeof workbook.xlsx.load
-  >[0];
-  await workbook.xlsx.load(buffer);
+  const arrayBuffer = await file.arrayBuffer();
+  assertZipExpansionWithinLimits(new Uint8Array(arrayBuffer));
+  try {
+    await workbook.xlsx.load(
+      arrayBuffer as unknown as Parameters<typeof workbook.xlsx.load>[0],
+    );
+  } catch {
+    throw new Error(
+      "엑셀 파일을 열지 못했어요. 손상됐거나 암호가 걸린 파일인지 확인해 주세요.",
+    );
+  }
 
   const candidates = findExcelTableCandidates(workbook.worksheets);
   if (candidates.length === 0) {
@@ -348,6 +440,7 @@ export async function parseHwpFile(file: File): Promise<TabularAdapterResult> {
   }
 
   if (detected === "hwpx") {
+    assertZipExpansionWithinLimits(bytes);
     const reader = new hwpxModule.HwpxReader();
     await reader.loadFromArrayBuffer(buffer);
     const markdown = await reader.extractMarkdown();
@@ -563,8 +656,14 @@ export async function parseImportFile(
   const format = formatFromFile(file);
   let tabular: TabularAdapterResult;
 
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    throw new Error("파일이 너무 커요. 10MB 이하의 파일만 가져올 수 있어요.");
+  }
+
   if (format === "CSV") {
-    tabular = parseDelimitedText(await file.text());
+    // Decoded strictly as UTF-8 / UTF-16 (BOM) / CP949, never with
+    // replacement characters.
+    tabular = parseDelimitedBytes(new Uint8Array(await file.arrayBuffer()));
   } else if (format === "XLSX") {
     tabular = await parseXlsxFile(file, options.xlsxWorksheetName);
   } else if (format === "HWP" || format === "HWPX") {

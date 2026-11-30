@@ -29,12 +29,14 @@ import {
 } from "@/lib/restore-copy";
 import {
   AUTH_ERROR_COPY,
+  backupQuotaMessage,
   HELD_REASON_COPY,
   conflictSides,
   describeRecord,
   describePreview,
   formatBytes,
   formatTime,
+  SYNC_QUOTA_NOTICE,
   SYNC_RESTRICTED_NOTICE,
   syncLabel,
 } from "@/lib/sync-copy";
@@ -238,7 +240,7 @@ function SignIn() {
         로그인하면 계정 정보(카카오는 닉네임·프로필 사진, Google은
         이름·이메일·프로필 사진, 이메일 코드는 이메일 주소)를 클라우드 계정에
         저장해요. 기록은 동기화를 켜기 전까지 올리지 않아요.{" "}
-        <Link className="privacy-link" href="/privacy">
+        <Link className="privacy-link" href="/privacy" prefetch={false}>
           개인정보 처리 안내
         </Link>
       </p>
@@ -369,6 +371,14 @@ function SignedIn({
           </dl>
           {sync.block ? (
             <BlockNotice block={sync.block} session={session} />
+          ) : null}
+          {sync.phase === "ERROR" && sync.error === "QUOTA_EXCEEDED" ? (
+            <ul
+              className="issue-list issue-list--warning"
+              data-testid="cloud-sync-quota"
+            >
+              <li>{SYNC_QUOTA_NOTICE}</li>
+            </ul>
           ) : null}
           {sync.conflicts.length ? (
             <ConflictList conflicts={sync.conflicts} session={session} />
@@ -571,7 +581,7 @@ function AccountDeletion({ session }: { session: string }) {
         클라우드 백업을 모두 지워요. 되돌릴 수 없어요. 이 기기에 저장된 기록은
         지우지 않아요. 이 기기의 기록까지 지우려면 내 정보의 &lsquo;기기 데이터
         초기화&rsquo;를 따로 써 주세요.{" "}
-        <Link className="privacy-link" href="/privacy">
+        <Link className="privacy-link" href="/privacy" prefetch={false}>
           개인정보 처리 안내
         </Link>
       </p>
@@ -637,6 +647,8 @@ function EnableFlow({
   const [preview, setPreview] = useState<EnablePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Records synced with another account need an explicit yes (SG-PRIV-04).
+  const [otherAccountConfirmed, setOtherAccountConfirmed] = useState(false);
 
   async function load() {
     setBusy(true);
@@ -664,10 +676,19 @@ function EnableFlow({
     setNotice("");
     let result;
     try {
-      result = await cloud.enable(preview);
+      result = await cloud.enable(preview, {
+        otherAccountData: otherAccountConfirmed,
+      });
     } catch {
       setError(
         "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+      );
+      setBusy(false);
+      return;
+    }
+    if (result.kind === "CONFIRMATION_REQUIRED") {
+      setNotice(
+        "이 기기의 기록은 다른 계정과 동기화하던 기록이에요. 이 계정에 올리려면 아래 확인란을 선택해 주세요. 아무것도 올리지 않았어요.",
       );
       setBusy(false);
       return;
@@ -703,7 +724,7 @@ function EnableFlow({
           클라우드(Supabase 서울 리전)에 저장해요. 종단간 암호화되지 않아 서비스
           운영자가 볼 수 있어요. 언제든 동기화를 끄거나 클라우드 데이터를 지울
           수 있고, 이 기기의 기록은 그대로 남아요.{" "}
-          <Link className="privacy-link" href="/privacy">
+          <Link className="privacy-link" href="/privacy" prefetch={false}>
             개인정보 처리 안내
           </Link>
         </p>
@@ -792,8 +813,37 @@ function EnableFlow({
           주세요.
         </p>
       ) : null}
+      {preview.localOwner === "OTHER_ACCOUNT" ? (
+        <div className="issue-list issue-list--warning" role="alert">
+          <p>
+            <strong>
+              이 기기의 기록 {preview.localRecords}건은 이 기기에서 다른
+              계정으로 동기화하던 기록이에요.
+            </strong>{" "}
+            함께 쓰는 기기라면 다른 사람의 기록일 수 있어요. 동기화를 켜면 이
+            기록이 지금 로그인한 계정의 클라우드에 올라가요.
+          </p>
+          <label className="restore-check">
+            <input
+              checked={otherAccountConfirmed}
+              onChange={(event) =>
+                setOtherAccountConfirmed(event.target.checked)
+              }
+              type="checkbox"
+            />
+            <span>내 기록이 맞고, 이 계정에 올리는 데 동의해요.</span>
+          </label>
+        </div>
+      ) : null}
       <div className="backup-actions">
-        <Button disabled={busy} onClick={() => void confirm()} type="button">
+        <Button
+          disabled={
+            busy ||
+            (preview.localOwner === "OTHER_ACCOUNT" && !otherAccountConfirmed)
+          }
+          onClick={() => void confirm()}
+          type="button"
+        >
           동기화 켜기
         </Button>
         <Button onClick={() => setPreview(null)} type="button" variant="ghost">
@@ -1037,9 +1087,10 @@ function CloudBackups({
     setMessage("");
     try {
       await run();
-    } catch {
+    } catch (error) {
       setMessage(
-        "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+        backupQuotaMessage(error) ??
+          "클라우드에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
       );
     }
     setBusy(false);

@@ -25,6 +25,7 @@ import {
 
 import { RestorePointControls } from "@/components/restore-point";
 import { Button } from "@/components/ui/button";
+import { getBackupReminderStore } from "@/lib/backup-reminder";
 import { downloadTextFile } from "@/lib/download";
 import { droppedLabel } from "@/lib/recovery-copy";
 import {
@@ -43,6 +44,11 @@ function stamp(date: Date) {
   return date.toISOString().slice(0, 10).replaceAll("-", "");
 }
 
+/**
+ * Full JSON backup, the only export that can be restored. Starting the
+ * download resets the backup reminder; a page cannot see whether the file
+ * was actually kept, so the reminder copy only claims "내려받은".
+ */
 export function downloadFullBackup(data: UserData) {
   const now = new Date();
   downloadTextFile(
@@ -50,6 +56,7 @@ export function downloadFullBackup(data: UserData) {
     serializeBackup(createBackup(data, now.toISOString())),
     "application/json",
   );
+  getBackupReminderStore().recordExport();
 }
 
 function formatTime(value: string) {
