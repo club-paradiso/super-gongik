@@ -834,9 +834,15 @@ export function replaceUserData(
   current: UserData,
   incoming: UserData,
 ): UserData {
+  const rest: UserData = { ...incoming };
+  delete rest.installationId;
   return {
-    ...incoming,
+    ...rest,
     deviceId: current.deviceId,
+    // The installation binding belongs to this device, never to the backup.
+    ...(current.installationId === undefined
+      ? {}
+      : { installationId: current.installationId }),
     documentRevision: current.documentRevision,
     savedAt: current.savedAt,
   };

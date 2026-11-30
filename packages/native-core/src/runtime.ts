@@ -124,6 +124,17 @@ function parseArgs(argsJson: string): unknown[] {
  * top of the native file storage. Every method takes and returns JSON text
  * so the Swift side decodes with `Codable` and never touches `JSValue`s.
  */
+/** The host's installation id, if it supplies one (SG-SYNC-01). */
+function hostInstallationId(): string | undefined {
+  try {
+    const id = host().installationId?.();
+    return typeof id === "string" && id.length > 0 ? id : undefined;
+  } catch {
+    // Unreadable: no binding is safer than a made-up one.
+    return undefined;
+  }
+}
+
 export function createNativeRuntime() {
   let store: UserDataStore | null = null;
   let cloud: NativeCloud | null = null;
@@ -188,6 +199,7 @@ export function createNativeRuntime() {
           createId,
           // One process, one store instance: the store's own queue plus the
           // storage compare-and-set serialize every write.
+          installationId: hostInstallationId(),
         });
       }
       await store.load();

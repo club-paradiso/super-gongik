@@ -7177,6 +7177,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		documentRevision: number().int().nonnegative(),
 		savedAt: string().datetime({ offset: true }).nullable(),
 		deviceId: string().min(1),
+		/**
+		* The host installation this document was last written by (02-B,
+		* SG-SYNC-01), when the host can supply an id that is never copied to
+		* another device. A document opened by a different installation forks
+		* its writer lineage. Optional and additive.
+		*/
+		installationId: string().min(1).optional(),
 		profile: storedServiceProfileSchema.nullable(),
 		events: array(serviceEventSchema),
 		leaveAdjustments: array(leaveAdjustmentSchema),
@@ -7524,6 +7531,37 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			updatedAt: context.now,
 			deviceId: context.deviceId
 		}, ancestryAfter([a, b], context.deviceId));
+	}
+	/**
+	* Start a new writer lineage (OPERATION LIBERATION 02-B, SG-SYNC-02).
+	*
+	* `descendsFrom` treats a higher revision from the same device as proof of
+	* ancestry, which holds only while one writer owns that device id with a
+	* linear history. A REPLACE restore over existing data rewinds that history,
+	* so afterwards: the document writes as `deviceId` (fresh), and every
+	* mutable record is re-stamped as a version by that writer, descending from
+	* the restored version. A newer remote version of the same record is then
+	* neither ancestor nor descendant: an explicit conflict, never a silent
+	* revert in either direction. Payloads are unchanged. Immutable records
+	* (compensation snapshots, leave snapshots, imports) keep their stamps.
+	*/
+	function forkLineage(data, context) {
+		return {
+			...data,
+			deviceId: context.deviceId,
+			events: data.events.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			leaveAdjustments: data.leaveAdjustments.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			})),
+			attendanceMonths: data.attendanceMonths.map((record) => ({
+				...record,
+				...nextVersion(record, context)
+			}))
+		};
 	}
 	/** Short content digest of a profile version (write metadata excluded). */
 	function profileDigest(profile) {
@@ -8991,9 +9029,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 	/** Replace everything with a backup, keeping this device's identity. */
 	function replaceUserData(current, incoming) {
+		const rest = { ...incoming };
+		delete rest.installationId;
 		return {
-			...incoming,
+			...rest,
 			deviceId: current.deviceId,
+			...current.installationId === void 0 ? {} : { installationId: current.installationId },
 			documentRevision: current.documentRevision,
 			savedAt: current.savedAt
 		};
@@ -9128,6 +9169,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 
 //#endregion
 //#region ../domain/src/store/controller.ts
+	function hasRecords(data) {
+		return data.profile !== null || data.events.length > 0 || data.leaveAdjustments.length > 0 || data.leaveSnapshots.length > 0 || data.imports.length > 0 || data.attendanceMonths.length > 0 || data.compensationSnapshots.length > 0;
+	}
 	const QUARANTINE_IN_PLACE_MESSAGE = "읽지 못한 저장본을 따로 보관할 공간이 없어, 그 원본을 지키려고 수정을 막았어요. 원본은 그대로 있어요. 기기 저장 공간을 확보한 뒤 새로고침해 주세요.";
 	function createUserDataStore(options) {
 		const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -9151,6 +9195,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		async function persist(data) {
 			const next = {
 				...data,
+				...options.installationId ? { installationId: options.installationId } : {},
 				documentRevision: data.documentRevision + 1,
 				savedAt: now().toISOString()
 			};
@@ -9191,7 +9236,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					});
 					return;
 				}
-				if (outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
+				const cloned = options.installationId !== void 0 && data.installationId !== void 0 && data.installationId !== options.installationId && hasRecords(data);
+				if (cloned) data = {
+					...data,
+					deviceId: options.createId()
+				};
+				if (cloned || outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") try {
 					data = await persist(data);
 				} catch (error) {
 					lastError = error instanceof Error ? error.message : String(error);
@@ -9361,6 +9411,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					deviceId: base.deviceId
 				});
 				if (!execution.ok) return execution;
+				const restored = request.mode === "REPLACE" && hasRecords(base) ? forkLineage(execution.data, {
+					now: now().toISOString(),
+					deviceId: options.createId()
+				}) : execution.data;
 				try {
 					await options.repository.preserveBeforeRestore();
 				} catch {
@@ -9371,7 +9425,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					};
 				}
 				try {
-					const saved = await persist(execution.data);
+					const saved = await persist(restored);
 					publish({
 						...snapshot,
 						data: saved,
@@ -21591,6 +21645,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* top of the native file storage. Every method takes and returns JSON text
 	* so the Swift side decodes with `Codable` and never touches `JSValue`s.
 	*/
+	/** The host's installation id, if it supplies one (SG-SYNC-01). */
+	function hostInstallationId() {
+		try {
+			const id = host().installationId?.();
+			return typeof id === "string" && id.length > 0 ? id : void 0;
+		} catch {
+			return;
+		}
+	}
 	function createNativeRuntime() {
 		let store = null;
 		let cloud = null;
@@ -21635,7 +21698,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						now: () => (/* @__PURE__ */ new Date()).toISOString(),
 						createId
 					}),
-					createId
+					createId,
+					installationId: hostInstallationId()
 				});
 				await store.load();
 				return json(store.getSnapshot());

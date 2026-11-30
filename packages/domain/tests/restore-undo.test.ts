@@ -11,6 +11,7 @@ import {
   type UserDataStore,
 } from "../src/index";
 import { fullDocument } from "./fixtures";
+import { records } from "./sync-helpers";
 import { partial, sequentialIds } from "./helpers";
 
 /**
@@ -34,6 +35,27 @@ function ready(store: UserDataStore) {
   const snapshot = store.getSnapshot();
   if (snapshot.phase !== "READY") throw new Error("not ready");
   return snapshot;
+}
+
+/** Record content without per-version write metadata. */
+function withoutStamps(data: UserData) {
+  const strip = (items: Array<Record<string, unknown>>) =>
+    items.map((item) => {
+      const rest = { ...item };
+      for (const key of ["revision", "updatedAt", "deviceId", "supersedes"]) {
+        delete rest[key];
+      }
+      return rest;
+    });
+  const all = records(data) as Record<string, Array<Record<string, unknown>>>;
+  return {
+    events: strip(all.events!),
+    leaveAdjustments: strip(all.leaveAdjustments!),
+    attendanceMonths: strip(all.attendanceMonths!),
+    leaveSnapshots: all.leaveSnapshots,
+    imports: all.imports,
+    compensationSnapshots: all.compensationSnapshots,
+  };
 }
 
 function emptied(data: UserData): UserData {
@@ -83,7 +105,9 @@ describe("undo the last restore (SG-DATA-05)", () => {
       ready(store).data.documentRevision,
     );
     expect(undone.ok).toBe(true);
-    expect(ready(store).data.events).toEqual(before.events);
+    // Same records; undo is a REPLACE over existing data, so the records are
+    // re-stamped by a new writer (SG-SYNC-02) but their content is identical.
+    expect(withoutStamps(ready(store).data)).toEqual(withoutStamps(before));
     expect(ready(store).data.profile).toEqual(before.profile);
   });
 
@@ -127,7 +151,7 @@ describe("undo the last restore (SG-DATA-05)", () => {
       ready(store).data.documentRevision,
     );
     expect(undone.ok).toBe(true);
-    expect(ready(store).data.events).toEqual(before.events);
+    expect(withoutStamps(ready(store).data)).toEqual(withoutStamps(before));
   });
 
   it("keeps the older restore point when a second restore follows", async () => {

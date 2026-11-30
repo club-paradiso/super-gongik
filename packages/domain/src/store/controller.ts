@@ -23,6 +23,19 @@ import {
   type UserData,
 } from "./schema";
 import { STORAGE_KEYS } from "./repository";
+import { forkLineage } from "./sync-contract";
+
+function hasRecords(data: UserData): boolean {
+  return (
+    data.profile !== null ||
+    data.events.length > 0 ||
+    data.leaveAdjustments.length > 0 ||
+    data.leaveSnapshots.length > 0 ||
+    data.imports.length > 0 ||
+    data.attendanceMonths.length > 0 ||
+    data.compensationSnapshots.length > 0
+  );
+}
 
 export type LoadNotice = Exclude<LoadOutcome, { kind: "EMPTY" | "LOADED" }>;
 
@@ -80,6 +93,16 @@ export function createUserDataStore(options: {
    * but cannot close the gap between its own check and write.
    */
   writeLock?: WriteLock;
+  /**
+   * An id the host guarantees is unique to this installation and never
+   * copied to another device (iOS: a device-only Keychain item). With it, a
+   * document copied from another installation (device migration, restored
+   * device backup) gets a new writer id on load, so its edits can never be
+   * mistaken for the original installation's history (SG-SYNC-01). Hosts
+   * that cannot guarantee this (the web: storage is copied as a whole) may
+   * omit it.
+   */
+  installationId?: string;
 }) {
   const now = options.now ?? (() => new Date());
   let snapshot: StoreSnapshot = { phase: "LOADING" };
@@ -106,6 +129,9 @@ export function createUserDataStore(options: {
   async function persist(data: UserData): Promise<UserData> {
     const next: UserData = {
       ...data,
+      ...(options.installationId
+        ? { installationId: options.installationId }
+        : {}),
       documentRevision: data.documentRevision + 1,
       savedAt: now().toISOString(),
     };
@@ -159,7 +185,21 @@ export function createUserDataStore(options: {
         });
         return;
       }
-      if (outcome.kind === "MIGRATED" || outcome.kind === "RECOVERED") {
+      const cloned =
+        options.installationId !== undefined &&
+        data.installationId !== undefined &&
+        data.installationId !== options.installationId &&
+        hasRecords(data);
+      if (cloned) {
+        // Written by another installation: same history so far, but from now
+        // on a separate writer (SG-SYNC-01).
+        data = { ...data, deviceId: options.createId() };
+      }
+      if (
+        cloned ||
+        outcome.kind === "MIGRATED" ||
+        outcome.kind === "RECOVERED"
+      ) {
         try {
           data = await persist(data);
         } catch (error) {
@@ -344,6 +384,15 @@ export function createUserDataStore(options: {
         deviceId: base.deviceId,
       });
       if (!execution.ok) return execution;
+      // Replacing existing data rewinds this writer's history: continue as a
+      // new writer so sync sees conflicts, not ancestors (SG-SYNC-02).
+      const restored =
+        request.mode === "REPLACE" && hasRecords(base)
+          ? forkLineage(execution.data, {
+              now: now().toISOString(),
+              deviceId: options.createId(),
+            })
+          : execution.data;
 
       // Every restore, MERGE included, keeps a verified restore point first,
       // so one action can bring back what was there (02-B, SG-DATA-05).
@@ -360,7 +409,7 @@ export function createUserDataStore(options: {
         }
       }
       try {
-        const saved = await persist(execution.data);
+        const saved = await persist(restored);
         publish({
           ...(snapshot as ReadySnapshot),
           data: saved,
