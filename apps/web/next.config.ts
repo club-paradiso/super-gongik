@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 import { validateEnvironment } from "./src/env";
+import { securityHeaders } from "./src/security-headers";
 
-validateEnvironment(process.env);
+const env = validateEnvironment(process.env);
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@super-gongik/domain", "@super-gongik/rules"],
@@ -10,14 +11,10 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
-          },
-        ],
+        headers: securityHeaders({
+          supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+          development: process.env.NODE_ENV !== "production",
+        }),
       },
       {
         source: "/sw.js",
