@@ -20309,6 +20309,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!value) throw new Error("Native host is not installed.");
 		return value;
 	}
+	function readFailureDetail(value) {
+		if (typeof value === "object" && value !== null && typeof value.error === "string") return value.error;
+		return "unexpected host value";
+	}
 	var NativeStorageError = class extends Error {
 		constructor(operation, detail) {
 			super(`${operation} failed: ${detail}`);
@@ -20323,7 +20327,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	function createNativeStorage(native = host()) {
 		return {
 			async getItem(key) {
-				return native.kvGet(key);
+				const result = native.kvGet(key);
+				if (typeof result === "string" || result === null) return result;
+				throw new NativeStorageError("getItem", readFailureDetail(result));
 			},
 			async setItem(key, value) {
 				const error = native.kvSet(key, value);
@@ -20334,7 +20340,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (error !== null) throw new NativeStorageError("removeItem", error);
 			},
 			async keys() {
-				return native.kvKeys();
+				const result = native.kvKeys();
+				if (Array.isArray(result)) return result;
+				throw new NativeStorageError("keys", readFailureDetail(result));
 			},
 			async compareAndSet(key, expected, value) {
 				const result = native.kvCompareAndSet(key, expected, value);

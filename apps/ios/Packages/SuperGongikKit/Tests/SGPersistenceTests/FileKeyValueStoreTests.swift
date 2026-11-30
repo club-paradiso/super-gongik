@@ -48,14 +48,39 @@ struct FileKeyValueStoreTests {
         #expect(files.count == 1)
     }
 
-    @Test func unreadableBytesAreReturnedNotDropped() throws {
+    /// Bytes that are not UTF-8 are a read error, never replacement text
+    /// (U+FFFD would be quarantined and saved over the original) and never
+    /// "absent" (the repository would open an empty document).
+    @Test func invalidUTF8IsAReadErrorAndBytesAreKept() throws {
         let store = try makeStore()
         try store.set("k", "x")
         let file = store.directory.appendingPathComponent(try FileKeyValueStore.fileName(for: "k"))
-        try Data([0xff, 0xfe, 0x00]).write(to: file)
-        // The repository above must see "unreadable" and quarantine; this
-        // layer must not pretend the key is empty.
-        #expect(try store.get("k") != nil)
+        let bytes = Data([0xff, 0xfe])
+        try bytes.write(to: file)
+        #expect(throws: FileKeyValueStore.StoreError.notUTF8) { try store.get("k") }
+        // compare-and-set reads under the same lock: it fails, not overwrites.
+        #expect(throws: FileKeyValueStore.StoreError.notUTF8) {
+            try store.compareAndSet("k", expected: nil, value: "y")
+        }
+        #expect(try Data(contentsOf: file) == bytes)
+        // Valid UTF-8 still round-trips exactly, a byte-order mark included.
+        try store.set("bom", "\u{FEFF}{}")
+        #expect(try store.get("bom") == "\u{FEFF}{}")
+    }
+
+    /// A file that exists but cannot be read throws instead of reading as
+    /// absent. (Root ignores file permissions, so the check needs a user.)
+    @Test(.enabled(if: geteuid() != 0, "root can read any file"))
+    func unreadableFileIsAReadError() throws {
+        let store = try makeStore()
+        try store.set("k", "x")
+        let file = store.directory.appendingPathComponent(try FileKeyValueStore.fileName(for: "k"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+        #expect(throws: FileKeyValueStore.StoreError.self) { try store.get("k") }
+        #expect(throws: FileKeyValueStore.StoreError.self) {
+            try store.compareAndSet("k", expected: nil, value: "y")
+        }
     }
 
     @Test func rejectsEmptyKey() throws {
