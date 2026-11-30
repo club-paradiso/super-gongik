@@ -73,7 +73,7 @@ function visible(
   return hit.clone();
 }
 
-function createCacheStorage() {
+function createCacheStorage(options: { dropPuts?: boolean } = {}) {
   const stores = new Map<string, Map<string, Response>>();
   const keyOf = (request: string | Request, ignoreSearch = false) => {
     const url = new URL(typeof request === "string" ? request : request.url);
@@ -84,7 +84,8 @@ function createCacheStorage() {
     const store = stores.get(name)!;
     return {
       async put(request: string | Request, value: Response) {
-        store.set(keyOf(request), value);
+        // dropPuts: resolves but stores nothing, as WebKit was seen to do.
+        if (!options.dropPuts) store.set(keyOf(request), value);
       },
       async match(
         request: string | Request,
@@ -307,6 +308,16 @@ describe("service worker install (precache)", () => {
     );
     // No half-filled cache is left behind for the fetch handler to trust.
     expect(worker.caches.stores.has("sg-precache-v1")).toBe(false);
+  });
+
+  it("does not install when written entries cannot be read back (LIB-PWA-08)", async () => {
+    const caches = createCacheStorage({ dropPuts: true });
+    const worker = loadWorker({ caches });
+    await expect(worker.lifecycle("install")).rejects.toThrow(
+      /entries not readable after writing \(cache holds 0\)/,
+    );
+    expect(caches.stores.has("sg-precache-v1")).toBe(false);
+    expect(worker.calls.skipWaiting).toBe(0);
   });
 
   it("refuses a redirected page (e.g. a login wall) as the offline shell", async () => {

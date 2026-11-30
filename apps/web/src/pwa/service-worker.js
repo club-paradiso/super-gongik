@@ -111,11 +111,12 @@ async function precache() {
 
   const cache = await caches.open(PRECACHE);
   try {
-    await Promise.all(
-      [...entries].map(([pathname, response]) =>
-        cache.put(absolute(pathname), response),
-      ),
-    );
+    // One write at a time: concurrent puts into one cache are where WebKit
+    // was seen to end with an empty cache although every put resolved
+    // (LIB-PWA-08).
+    for (const [pathname, response] of entries) {
+      await cache.put(absolute(pathname), response);
+    }
     const manifest = {
       version: VERSION,
       entries: [...entries.keys()].sort(),
@@ -127,6 +128,20 @@ async function precache() {
         headers: { "Content-Type": "application/json" },
       }),
     );
+    // Verify before this worker may replace anything: read every entry back.
+    // A worker whose cache is incomplete must not install; the browser keeps
+    // the previous worker and retries later.
+    const missing = [];
+    for (const pathname of [...manifest.entries, MANIFEST_KEY]) {
+      if (!(await cache.match(absolute(pathname), MATCH)))
+        missing.push(pathname);
+    }
+    if (missing.length) {
+      const stored = (await cache.keys()).length;
+      throw new Error(
+        `precache: ${missing.length} of ${manifest.entries.length + 1} entries not readable after writing (cache holds ${stored}); first: ${missing[0]}`,
+      );
+    }
   } catch (error) {
     await caches.delete(PRECACHE);
     throw error;
