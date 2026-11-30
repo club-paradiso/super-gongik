@@ -68,3 +68,38 @@ PASS    chromium update
 ## E-07 환경 제약
 
 `playwright install webkit` → `cdn.playwright.dev`, `playwright.download.prss.microsoft.com` 403(네트워크 정책). WebKit 결과는 CI `webkit` 잡에서만 얻는다.
+
+## E-08 WebKit (CI `webkit` 잡, PR #116)
+
+| 커밋                              | Chromium 콜드스타트 | Chromium 업데이트                                         | WebKit 콜드스타트                                                                        | WebKit 업데이트 |
+| --------------------------------- | ------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------- |
+| `dab23e4`                         | PASS                | FAIL (닫힘 직후 버튼 상태를 한 번만 측정 — 게이트 타이밍) | FAIL `precache not ready`                                                                | PASS            |
+| `24eb609` (ignoreVary, 대기 보정) | PASS                | PASS                                                      | FAIL `{"ready":false,"assets":0}`                                                        | PASS            |
+| `283916b` (진단)                  | PASS                | PASS                                                      | FAIL `{"stored":0,"install":"precached","caches":["sg-precache-…","sg-runtime-assets"]}` | PASS            |
+
+`283916b` 진단: 설치는 끝났고 캐시도 있지만 항목 0개. 다음 커밋은 순차 쓰기 + 설치 전 읽기 검증(`5a7a885`), 페이지 쪽 Cache Storage 보고(`6e8d6a1`).
+
+## E-09 성능 (`apps/web/tests/perf`, `npx vitest bench --run tests/perf`)
+
+같은 합성 데이터(연가·병가·지각·조퇴·외출 혼합, 300건 실제 명령으로 생성 후 스키마 검증 복제), 이 컨테이너(데스크톱급 CPU). 평균(ms):
+
+| 레코드 | 투영(전) | 투영(후) | 로드(JSON+스키마) | 저장(stringify) | 기록 1건 추가 |
+| ------ | -------- | -------- | ----------------- | --------------- | ------------- |
+| 0      | 0.010    | 0.010    | 0.008             | 0.002           | 0.008         |
+| 100    | 0.69     | 0.11     | 0.54              | 0.07            | 0.034         |
+| 1,000  | 51.9     | 1.86     | 4.96              | 0.96            | 0.27          |
+| 5,000  | 1,264    | 32.8     | 26.4              | 4.8             | 1.43          |
+
+구성 분해(1,000건, 전): 연가 원장 56.7ms, 나머지(진행률·부여·보수·근무일)는 μs 단위. 동치 테스트 `packages/domain/tests/leave-overlaps.test.ts`(무작위 10세트 + 3,000건), 변이 2종(정렬 제거, 종료 조건 변경) 모두 검출. 실기기 측정은 하지 않았다.
+
+## E-10 CSP (`scripts/release-gate-csp.cjs`, 로컬 Chromium)
+
+헤더: `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; … connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob:; … frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. 첫 실행 위반 1건(zod 4 JIT 탐지 `Function("")`) → `z.config({ jitless: true })` 후 0건. 파서 결과: CSV·XLSX 미리보기, HWPX·HWP·PDF(공개 기관 문서) "개인 복무기록 표를 찾지 못함"(규정 문서를 기록으로 만들지 않음). OCR은 미실행.
+
+## E-11 정책 (`packages/rules/tests/not-autocalculable.test.ts`)
+
+수정 전 코드로 실행: 10개 중 8개 실패(2027 계산 금지 번들의 표식 금액 7,777,777원이 기본 보수로 계산됨). 수정 후 10개 통과. 2027 기준 재확인(korean-law MCP `get_annexes`, 공무원보수규정 별표 13, 기준일 2027-01-01): MST 288433, "<개정 2026. 1. 2.>", 병장 1,500,000원 — 2027 개정 공포 없음 → `PUBLICATION_UNVERIFIED` 유지.
+
+## E-12 접근성 (`scripts/release-gate-a11y.cjs`, axe-core 4.13.0, 로컬 Chromium)
+
+태그 wcag2a·2aa·21a·21aa·22aa. 온보딩·홈·캘린더·기록 편집·급여·내 정보·/privacy × 라이트·다크 = 14개 감사, 위반 0. 편집 시트를 열자마자 측정하면 대비 위반 6건(페이드 인 중 혼합색) → 전환 종료 후 0건. 자동 감사는 WCAG 적합성 주장이 아니다.
