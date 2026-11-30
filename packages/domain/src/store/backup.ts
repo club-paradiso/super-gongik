@@ -3,6 +3,8 @@ import { canonicalJson, sha256Hex } from "./integrity";
 import {
   CURRENT_SCHEMA_VERSION,
   decodeUserData,
+  salvageUserData,
+  type DroppedRecord,
   type UserData,
 } from "./schema";
 
@@ -91,15 +93,27 @@ export type BackupSummary = {
 };
 
 export type BackupInfo = {
-  formatVersion: (typeof SUPPORTED_BACKUP_FORMAT_VERSIONS)[number];
+  /**
+   * `BACKUP_FILE`: an exported backup. `STORED_DOCUMENT`: a raw copy of the
+   * on-device document, e.g. the pre-restore copy or a downloaded unreadable
+   * original (OPERATION LIBERATION 02-B, SG-DATA-02/05). It has no checksum.
+   */
+  source: "BACKUP_FILE" | "STORED_DOCUMENT";
+  /** Null for a stored document, which is not a backup file. */
+  formatVersion: (typeof SUPPORTED_BACKUP_FORMAT_VERSIONS)[number] | null;
   exportedAt: string;
   /** Schema version of the document inside the file, before migration. */
   schemaVersion: number;
   /** Set when the document was migrated up to the current schema. */
   migratedFrom: number | null;
   migrationIssues: string[];
-  /** `NOT_PRESENT` only for format 1 files, which predate the checksum. */
+  /** `NOT_PRESENT` for format 1 files and stored documents. */
   integrity: "VERIFIED" | "NOT_PRESENT";
+  /**
+   * Records that could not be read and will not be restored. Only a stored
+   * document can have any: a backup file is restored whole or not at all.
+   */
+  dropped: DroppedRecord[];
 };
 
 export type BackupErrorKind =
@@ -178,6 +192,9 @@ export function parseBackup(text: string): ParsedBackup {
     return fail("FOREIGN_FILE", "슈퍼공익 백업 파일이 아니에요.");
   }
   const file = value as Record<string, unknown>;
+  if (file.format === undefined && isStoredDocument(file)) {
+    return parseStoredDocument(file);
+  }
   if (file.format !== BACKUP_FORMAT) {
     return fail("FOREIGN_FILE", "슈퍼공익 백업 파일이 아니에요.");
   }
@@ -271,12 +288,80 @@ export function parseBackup(text: string): ParsedBackup {
     data: decoded.data,
     summary: summarizeUserData(decoded.data, exportedAt),
     info: {
+      source: "BACKUP_FILE",
       formatVersion,
       exportedAt,
       schemaVersion: dataVersion as number,
       migratedFrom: decoded.migratedFrom,
       migrationIssues: decoded.issues,
       integrity,
+      dropped: [],
+    },
+  };
+}
+
+/** The shape every on-device document has, whatever its schema version. */
+function isStoredDocument(file: Record<string, unknown>): boolean {
+  return (
+    typeof file.schemaVersion === "number" &&
+    typeof file.deviceId === "string" &&
+    typeof file.documentRevision === "number" &&
+    Array.isArray(file.events)
+  );
+}
+
+/**
+ * Accept a raw on-device document as a restore source. A readable one is
+ * restored as is; an unreadable one only for the records that can be read,
+ * and the preview lists every record left out.
+ */
+function parseStoredDocument(file: Record<string, unknown>): ParsedBackup {
+  const exportedAt = typeof file.savedAt === "string" ? file.savedAt : "";
+  const schemaVersion = file.schemaVersion as number;
+  const decoded = decodeUserData(file);
+  if (decoded.kind === "NEWER_VERSION") {
+    return fail(
+      "NEWER_SCHEMA",
+      `더 새로운 버전의 앱(데이터 형식 ${decoded.foundVersion})에서 저장한 데이터예요. 앱을 업데이트한 뒤 복원해 주세요.`,
+    );
+  }
+  if (decoded.kind === "OK") {
+    return {
+      ok: true,
+      data: decoded.data,
+      summary: summarizeUserData(decoded.data, exportedAt),
+      info: {
+        source: "STORED_DOCUMENT",
+        formatVersion: null,
+        exportedAt,
+        schemaVersion,
+        migratedFrom: decoded.migratedFrom,
+        migrationIssues: decoded.issues,
+        integrity: "NOT_PRESENT",
+        dropped: [],
+      },
+    };
+  }
+  const salvaged = salvageUserData(file);
+  if (salvaged.kind !== "SALVAGED") {
+    return fail(
+      "INVALID_STRUCTURE",
+      `저장본을 읽을 수 없어요 (${decoded.reason}).`,
+    );
+  }
+  return {
+    ok: true,
+    data: salvaged.data,
+    summary: summarizeUserData(salvaged.data, exportedAt),
+    info: {
+      source: "STORED_DOCUMENT",
+      formatVersion: null,
+      exportedAt,
+      schemaVersion,
+      migratedFrom: salvaged.migratedFrom,
+      migrationIssues: [],
+      integrity: "NOT_PRESENT",
+      dropped: salvaged.dropped,
     },
   };
 }
