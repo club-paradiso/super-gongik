@@ -103,3 +103,25 @@ PASS    chromium update
 ## E-12 접근성 (`scripts/release-gate-a11y.cjs`, axe-core 4.13.0, 로컬 Chromium)
 
 태그 wcag2a·2aa·21a·21aa·22aa. 온보딩·홈·캘린더·기록 편집·급여·내 정보·/privacy × 라이트·다크 = 14개 감사, 위반 0. 편집 시트를 열자마자 측정하면 대비 위반 6건(페이드 인 중 혼합색) → 전환 종료 후 0건. 자동 감사는 WCAG 적합성 주장이 아니다.
+
+## E-13 WebKit 원인 확정 (로컬 Playwright 1.55 WebKit, 환경 `super-gongik`에서 설치)
+
+Cache Storage 왕복(앱과 무관, 같은 출처 페이지에서 `caches.open → put → match`):
+
+| 컨텍스트                    | 127.0.0.1          | localhost          |
+| --------------------------- | ------------------ | ------------------ |
+| `browser.newContext()`      | `ok` (항목 1)      | `ok` (항목 1)      |
+| `launchPersistentContext()` | `missing` (항목 0) | `missing` (항목 0) |
+
+추가 관찰: WebKit에서 `context.setOffline(true)` 상태의 탐색은 워커가 답할 수 있어도 "WebKit encountered an internal error"로 실패. 에뮬레이션 없이 프록시 차단만 하면 워커가 앱을 제공. `page.reload()`는 워커를 우회(네트워크로 감). 프록시가 연결을 받은 뒤 끊는 방식에서는 5회 중 2~3회 워커가 응답 불능(SG_STATUS 무응답, 페이지는 로딩 화면). 포트를 닫아 연결 거부로 바꾼 뒤:
+
+```
+run 1..5  webkit offline-cold-start PASS | webkit update PASS
+run 1..2  chromium offline-cold-start PASS | chromium update PASS
+```
+
+LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + 글꼴 89개가 보존됨(`files kept`). 그 전 WebKit 실행에서는 오프라인 첫 화면에서 글꼴 조각 2개가 로드 실패로 보고됐다.
+
+## E-14 운영 스모크 (읽기 전용, 2026-11-30, 환경 `super-gongik`)
+
+`https://super-gongik.vercel.app`: `/` 200 text/html, `/privacy` 200, `/manifest.webmanifest` 200, `/sw.js` 200 (2,114 B = main의 기존 정적 워커와 같은 크기), `/icon-192.png` 200. 헤더: HSTS `max-age=63072000; includeSubDomains; preload`(Vercel), nosniff, X-Frame-Options DENY, Referrer-Policy. CSP 없음(이 작업 병합 전 버전). 운영 배포 커밋: GitHub 배포 기록상 `1556715` Production success. Vercel API는 보유 토큰이 이 팀 프로젝트 권한 없음(403)으로 직접 확인 불가. 앱 부팅·핵심 흐름의 운영 확인은 병합 배포 후 다시 한다.
