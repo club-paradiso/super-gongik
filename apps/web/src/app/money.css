@@ -1047,3 +1047,29 @@
 .holiday-offer p {
   margin: 0;
 }
+
+/* Month day grids open on demand (the page was several screens long). */
+.day-grid-toggle > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--accent-primary);
+  font-weight: 650;
+}
+.day-grid-toggle > summary strong {
+  margin: 0 4px;
+  color: var(--text-primary);
+}
+.day-grid-toggle[open] > summary {
+  margin-bottom: 8px;
+}
+.money-savings__toggle > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.money-savings__toggle > summary h2 {
+  margin: 0;
+}

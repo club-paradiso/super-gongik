@@ -111,6 +111,34 @@ export function LeaveLedgerPanel({
   );
   const attendance = ledger.attendanceMinutes;
 
+  // The balance stays "확인 필요" until the first pending grant is confirmed,
+  // and that form used to sit far below the fold. Offer it right under the
+  // balance; the list below then shows it without a second form.
+  const firstPending =
+    balance.status === "NEEDS_CREDIT_CONFIRMATION"
+      ? (ledger.credits.find(
+          (credit) => credit.state === "PENDING_CONFIRMATION",
+        ) ?? null)
+      : null;
+  const confirmCredit = (
+    credit: (typeof ledger.credits)[number],
+    days: number,
+  ) =>
+    run(
+      (current, context) =>
+        confirmLeaveCredit(
+          current,
+          {
+            creditKey: credit.key,
+            grantDate: credit.grantDate,
+            days,
+            reason: "기관 부여 일수 직접 확인",
+          },
+          context,
+        ),
+      `${credit.label}를 ${days}일로 확인했어요.`,
+    );
+
   return (
     <div className="ledger">
       <section className="ledger-summary" aria-labelledby="ledger-title">
@@ -153,6 +181,21 @@ export function LeaveLedgerPanel({
             <dd>{format(balance.corrections)}</dd>
           </div>
         </dl>
+        {firstPending ? (
+          <div className="ledger-summary__confirm">
+            <p>
+              <strong>
+                {firstPending.label}가 며칠 부여됐는지 한 번만 확인해 주세요.
+              </strong>{" "}
+              확인하면 남은 연가를 바로 계산해요.
+            </p>
+            <CreditConfirmForm
+              defaultDays={firstPending.referenceDays}
+              onSubmit={(days) => confirmCredit(firstPending, days)}
+              referenceDays={firstPending.referenceDays}
+            />
+          </div>
+        ) : null}
         {balance.upcomingCredits.halfDays ? (
           <p className="field-hint ledger-summary__note">
             앞으로 {format(balance.upcomingCredits)}이 더 부여될 예정이에요.
@@ -208,30 +251,16 @@ export function LeaveLedgerPanel({
                 <span className={`badge badge--${credit.state.toLowerCase()}`}>
                   {CREDIT_STATE_LABELS[credit.state]}
                 </span>
-                {credit.state === "PENDING_CONFIRMATION" ||
-                credit.state === "CONFIRMED_BY_USER" ? (
+                {(credit.state === "PENDING_CONFIRMATION" ||
+                  credit.state === "CONFIRMED_BY_USER") &&
+                credit.key !== firstPending?.key ? (
                   <CreditConfirmForm
                     defaultDays={
                       credit.confirmation
                         ? credit.confirmation.amountHalfDays / 2
                         : credit.referenceDays
                     }
-                    onSubmit={(days) =>
-                      run(
-                        (current, context) =>
-                          confirmLeaveCredit(
-                            current,
-                            {
-                              creditKey: credit.key,
-                              grantDate: credit.grantDate,
-                              days,
-                              reason: "기관 부여 일수 직접 확인",
-                            },
-                            context,
-                          ),
-                        `${credit.label}를 ${days}일로 확인했어요.`,
-                      )
-                    }
+                    onSubmit={(days) => confirmCredit(credit, days)}
                     referenceDays={credit.referenceDays}
                   />
                 ) : null}

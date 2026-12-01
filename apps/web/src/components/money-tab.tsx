@@ -104,111 +104,115 @@ function SoldierSavingsCalculator() {
       className="money-history money-savings"
       aria-labelledby="soldier-savings-title"
     >
-      <h2 id="soldier-savings-title">
-        <PiggyBank aria-hidden="true" size={20} /> 장병내일준비적금 계산기
-      </h2>
-      <p className="field-hint">
-        사회복무요원 기준 예상 만기자금을 계산해요. 2026년 기준 개인 월 최대
-        55만원, 최대 21개월, 사회복귀준비금은 인정 납입원금의 100%예요.
-      </p>
+      <details className="money-savings__toggle">
+        <summary>
+          <h2 id="soldier-savings-title">
+            <PiggyBank aria-hidden="true" size={20} /> 장병내일준비적금 계산기
+          </h2>
+        </summary>
+        <p className="field-hint">
+          사회복무요원 기준 예상 만기자금을 계산해요. 2026년 기준 개인 월 최대
+          55만원, 최대 21개월, 사회복귀준비금은 인정 납입원금의 100%예요.
+        </p>
 
-      <div className="field-row money-savings__fields">
-        <label className="form-field">
-          <span>월 납입액</span>
-          <div className="unit-input">
-            <input
-              inputMode="numeric"
-              max={SOLDIER_SAVINGS_MONTHLY_MAX}
-              min="0"
-              step="50000"
-              type="number"
-              value={monthlyDeposit}
-              onChange={(event) =>
-                setMonthlyDeposit(
-                  Math.min(
-                    SOLDIER_SAVINGS_MONTHLY_MAX,
-                    Math.max(0, Number(event.target.value) || 0),
-                  ),
-                )
-              }
-            />
-            <span>원</span>
-          </div>
-          <small>개인 합산 한도 월 55만원</small>
-        </label>
-        <label className="form-field">
-          <span>납입 개월</span>
-          <div className="unit-input">
-            <input
-              inputMode="numeric"
-              max={SOLDIER_SAVINGS_SOCIAL_SERVICE_MAX_MONTHS}
-              min="1"
-              type="number"
-              value={months}
-              onChange={(event) =>
-                setMonths(
-                  Math.min(
-                    SOLDIER_SAVINGS_SOCIAL_SERVICE_MAX_MONTHS,
-                    Math.max(1, Number(event.target.value) || 1),
-                  ),
-                )
-              }
-            />
-            <span>개월</span>
-          </div>
-          <small>사회복무요원 최대 21개월</small>
-        </label>
-      </div>
-
-      <label className="form-field">
-        <span>예상 연이율</span>
-        <div className="unit-input">
-          <input
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            type="number"
-            value={annualRate}
-            onChange={(event) =>
-              setAnnualRate(Math.max(0, Number(event.target.value) || 0))
-            }
-          />
-          <span>%</span>
+        <div className="field-row money-savings__fields">
+          <label className="form-field">
+            <span>월 납입액</span>
+            <div className="unit-input">
+              <input
+                inputMode="numeric"
+                max={SOLDIER_SAVINGS_MONTHLY_MAX}
+                min="0"
+                step="50000"
+                type="number"
+                value={monthlyDeposit}
+                onChange={(event) =>
+                  setMonthlyDeposit(
+                    Math.min(
+                      SOLDIER_SAVINGS_MONTHLY_MAX,
+                      Math.max(0, Number(event.target.value) || 0),
+                    ),
+                  )
+                }
+              />
+              <span>원</span>
+            </div>
+            <small>개인 합산 한도 월 55만원</small>
+          </label>
+          <label className="form-field">
+            <span>납입 개월</span>
+            <div className="unit-input">
+              <input
+                inputMode="numeric"
+                max={SOLDIER_SAVINGS_SOCIAL_SERVICE_MAX_MONTHS}
+                min="1"
+                type="number"
+                value={months}
+                onChange={(event) =>
+                  setMonths(
+                    Math.min(
+                      SOLDIER_SAVINGS_SOCIAL_SERVICE_MAX_MONTHS,
+                      Math.max(1, Number(event.target.value) || 1),
+                    ),
+                  )
+                }
+              />
+              <span>개월</span>
+            </div>
+            <small>사회복무요원 최대 21개월</small>
+          </label>
         </div>
-        <small>은행·우대조건마다 달라 직접 조정할 수 있어요.</small>
-      </label>
 
-      <div className="money-savings__result" aria-live="polite">
-        <span className="money-savings__label">예상 만기자금</span>
-        <strong className="money-savings__amount num">
-          {currency.format(Math.round(estimatedTotal))}
-        </strong>
-        <dl className="money-savings__parts">
-          <div>
-            <dt>원금</dt>
-            <dd className="num">{currency.format(principal)}</dd>
+        <label className="form-field">
+          <span>예상 연이율</span>
+          <div className="unit-input">
+            <input
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              type="number"
+              value={annualRate}
+              onChange={(event) =>
+                setAnnualRate(Math.max(0, Number(event.target.value) || 0))
+              }
+            />
+            <span>%</span>
           </div>
-          <div>
-            <dt>
-              <span aria-hidden="true">+ </span>사회복귀준비금
-            </dt>
-            <dd className="num">{currency.format(matchingSupport)}</dd>
-          </div>
-          <div>
-            <dt>
-              <span aria-hidden="true">+ </span>예상 은행이자
-            </dt>
-            <dd className="num">
-              {currency.format(Math.round(estimatedInterest))}
-            </dd>
-          </div>
-        </dl>
-      </div>
-      <p className="money-reference">
-        계산값은 예상치예요. 실제 이자는 은행별 금리·납입일·우대조건에 따라
-        달라지고, 사회복귀준비금은 지원대상으로 인정되는 납입액을 기준으로
-        지급돼요.
-      </p>
+          <small>은행·우대조건마다 달라 직접 조정할 수 있어요.</small>
+        </label>
+
+        <div className="money-savings__result" aria-live="polite">
+          <span className="money-savings__label">예상 만기자금</span>
+          <strong className="money-savings__amount num">
+            {currency.format(Math.round(estimatedTotal))}
+          </strong>
+          <dl className="money-savings__parts">
+            <div>
+              <dt>원금</dt>
+              <dd className="num">{currency.format(principal)}</dd>
+            </div>
+            <div>
+              <dt>
+                <span aria-hidden="true">+ </span>사회복귀준비금
+              </dt>
+              <dd className="num">{currency.format(matchingSupport)}</dd>
+            </div>
+            <div>
+              <dt>
+                <span aria-hidden="true">+ </span>예상 은행이자
+              </dt>
+              <dd className="num">
+                {currency.format(Math.round(estimatedInterest))}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <p className="money-reference">
+          계산값은 예상치예요. 실제 이자는 은행별 금리·납입일·우대조건에 따라
+          달라지고, 사회복귀준비금은 지원대상으로 인정되는 납입액을 기준으로
+          지급돼요.
+        </p>
+      </details>
     </section>
   );
 }
@@ -775,26 +779,37 @@ function AttendanceEditor({
 
       <fieldset className="form-field choice-field">
         <legend>근무 요일 중 쉬는 날 (공휴일·기관 휴무)</legend>
-        <div className="day-grid">
-          {scheduled.map((day) => (
-            <label className="day-toggle" data-kind={day.kind} key={day.date}>
-              <input
-                checked={nonWorking.has(day.date)}
-                onChange={() => toggleNonWorking(day.date)}
-                type="checkbox"
-              />
-              <span className="num">{dayLabel(day.date)}</span>
-              <small
-                className={
-                  holidayNames.has(day.date) ? "day-toggle__holiday" : undefined
-                }
-              >
-                {shortHolidayName(holidayNames.get(day.date)) ??
-                  DAY_KIND_LABELS[day.kind]}
-              </small>
-            </label>
-          ))}
-        </div>
+        {/* A month of day tiles made this page several screens long on a
+            phone. The count is what most people check; the grid opens on
+            demand. */}
+        <details className="day-grid-toggle">
+          <summary>
+            쉬는 날 <strong className="num">{nonWorking.size}일</strong> 표시됨
+            · 날짜별로 보기·고치기
+          </summary>
+          <div className="day-grid">
+            {scheduled.map((day) => (
+              <label className="day-toggle" data-kind={day.kind} key={day.date}>
+                <input
+                  checked={nonWorking.has(day.date)}
+                  onChange={() => toggleNonWorking(day.date)}
+                  type="checkbox"
+                />
+                <span className="num">{dayLabel(day.date)}</span>
+                <small
+                  className={
+                    holidayNames.has(day.date)
+                      ? "day-toggle__holiday"
+                      : undefined
+                  }
+                >
+                  {shortHolidayName(holidayNames.get(day.date)) ??
+                    DAY_KIND_LABELS[day.kind]}
+                </small>
+              </label>
+            ))}
+          </div>
+        </details>
       </fieldset>
 
       {decisionDays.length ? (
@@ -859,31 +874,43 @@ function AttendanceEditor({
             자동 도출 날짜는 원본 복무 기록을 수정해야 바뀌어요.
           </p>
         ) : null}
-        <div className="day-grid">
-          {days
-            .filter((day) => day.kind !== "OUTSIDE_SERVICE")
-            .map((day) => (
-              <label className="day-toggle" key={`nonpay-${day.date}`}>
-                <input
-                  checked={
-                    nonPayableDates.has(day.date) ||
-                    derivedNonPayableSet.has(day.date)
-                  }
-                  disabled={derivedNonPayableSet.has(day.date)}
-                  onChange={() => toggleNonPayable(day.date)}
-                  type="checkbox"
-                />
-                <span className="num">{dayLabel(day.date)}</span>
-                <small>
-                  {derivedNonPayableSet.has(day.date)
-                    ? "기록에서 자동 도출"
-                    : nonPayableDates.has(day.date)
-                      ? "미지급"
-                      : "지급"}
-                </small>
-              </label>
-            ))}
-        </div>
+        <details
+          className="day-grid-toggle"
+          open={derivedNonPayableDates.length > 0 || undefined}
+        >
+          <summary>
+            미지급 날짜{" "}
+            <strong className="num">
+              {new Set([...nonPayableDates, ...derivedNonPayableSet]).size}일
+            </strong>{" "}
+            · 날짜별로 보기·고치기
+          </summary>
+          <div className="day-grid">
+            {days
+              .filter((day) => day.kind !== "OUTSIDE_SERVICE")
+              .map((day) => (
+                <label className="day-toggle" key={`nonpay-${day.date}`}>
+                  <input
+                    checked={
+                      nonPayableDates.has(day.date) ||
+                      derivedNonPayableSet.has(day.date)
+                    }
+                    disabled={derivedNonPayableSet.has(day.date)}
+                    onChange={() => toggleNonPayable(day.date)}
+                    type="checkbox"
+                  />
+                  <span className="num">{dayLabel(day.date)}</span>
+                  <small>
+                    {derivedNonPayableSet.has(day.date)
+                      ? "기록에서 자동 도출"
+                      : nonPayableDates.has(day.date)
+                        ? "미지급"
+                        : "지급"}
+                  </small>
+                </label>
+              ))}
+          </div>
+        </details>
         <label className="check-row">
           <input
             checked={nonPayableDatesConfirmed}

@@ -129,6 +129,19 @@ export function EventEditor({
       setErrors(validation.errors);
       return;
     }
+    // Leaving 병가 구분 empty used to save as "확인하지 못함" without saying
+    // so, which keeps pay and the sick-leave rules from being calculated.
+    // Ask once; "아직 확인하지 못함" remains an explicit choice.
+    if (form.eventType === "SICK_LEAVE" && form.sickLeaveCategory === "") {
+      setErrors([
+        {
+          code: "INVALID_FIELD",
+          message:
+            "병가 구분을 골라 주세요. 모르면 '아직 확인하지 못함'을 고르면 돼요.",
+        },
+      ]);
+      return;
+    }
     if (validation.warnings.length && acknowledged !== warningsKey) {
       setAcknowledged(warningsKey);
       return;
@@ -151,6 +164,11 @@ export function EventEditor({
   // "확인했어요, 저장" with the reason off-screen, so the record looked
   // unsaved. Bring the reason into view when it appears.
   const warningsRef = useRef<HTMLUListElement>(null);
+  const errorsRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!errors.length) return;
+    errorsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [errors]);
   useEffect(() => {
     if (!showWarnings) return;
     const reduce = window.matchMedia?.(
@@ -477,7 +495,11 @@ export function EventEditor({
           </label>
 
           {errors.length ? (
-            <ul className="issue-list issue-list--error" role="alert">
+            <ul
+              className="issue-list issue-list--error"
+              ref={errorsRef}
+              role="alert"
+            >
               {errors.map((issue) => (
                 <li key={`${issue.code}-${issue.message}`}>{issue.message}</li>
               ))}

@@ -44,6 +44,22 @@
   min-width: 0;
 }
 
+/* Phones: the wordmark, the date and the storage chip do not fit on one
+   row at 390px, and the date was cut to "12월 1일 ...". Give the date its
+   own line under the wordmark instead. */
+@media (max-width: 480px) {
+  .app-header--home .app-header__bar {
+    flex-wrap: wrap;
+  }
+
+  .app-header--home .app-header__today {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 2px 0 0;
+    white-space: normal;
+  }
+}
+
 /* Narrow phones: keep the full date readable next to the wordmark. */
 @media (max-width: 374px) {
   .home-brand {

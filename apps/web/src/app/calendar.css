@@ -1669,3 +1669,14 @@ details.ledger-card > :last-child:not(summary) {
     border: 1px solid var(--border-strong);
   }
 }
+
+/* Pending first leave grant, offered right under the balance. The form
+   brings its own warning box; this only spaces it. */
+.ledger-summary__confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.ledger-summary__confirm p {
+  margin: 0;
+}
