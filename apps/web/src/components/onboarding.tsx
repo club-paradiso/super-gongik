@@ -23,6 +23,7 @@ import {
 
 import { BackupPanel } from "@/components/backup-panel";
 import { CloudSyncPanel } from "@/components/cloud-sync-panel";
+import { readCloudActivation, showCloudUi } from "@/lib/sync/cloud-config";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -71,7 +72,13 @@ export function Onboarding({
     revision: data.documentRevision,
     lastError: null,
   });
-  const cloudAvailable = cloud.phase !== "UNCONFIGURED";
+  // A paused cloud is not offered: the restore path is the backup file.
+  const cloudAvailable =
+    cloud.phase !== "UNCONFIGURED" &&
+    showCloudUi(
+      readCloudActivation(),
+      cloud.phase === "CODE_SENT" || cloud.phase === "SIGNED_IN",
+    );
   // Keep the account panel open while a sign-in is in progress so the code
   // form or the signed-in choices never disappear behind a closed toggle.
   const cloudInProgress =
@@ -337,7 +344,7 @@ export function Onboarding({
             ) : null}
             <div className="restore-card__list">
               <RestoreOption
-                description="내려받아 둔 JSON 백업으로 이어서 써요."
+                description="보관해 둔 백업 파일로 이어서 써요."
                 icon={FileUp}
                 label="백업 파일로 복원"
                 onToggle={() =>

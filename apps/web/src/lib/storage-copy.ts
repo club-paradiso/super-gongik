@@ -38,7 +38,7 @@ export function backupReminderTitle(
 }
 
 export const BACKUP_REMINDER_BODY =
-  "기록은 이 브라우저에만 있어서 사이트 데이터가 지워지면 함께 사라져요. 백업 파일을 내려받아 다른 곳에 보관해 두세요.";
+  "기록은 이 브라우저에만 있어서 사이트 데이터가 지워지면 함께 사라져요. 백업 파일을 iCloud 파일이나 카카오톡 ‘나에게 보내기’ 같은 다른 곳에 보관해 두세요.";
 
 export const PERSISTENCE_COPY: Record<PersistenceState, string> = {
   GRANTED:

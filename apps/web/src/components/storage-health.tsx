@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import type { UserData } from "@super-gongik/domain";
 
-import { downloadFullBackup } from "@/components/backup-panel";
+import { downloadFullBackup, saveFullBackup } from "@/components/backup-panel";
 import { Button } from "@/components/ui/button";
 import {
   useBackupReminder,
@@ -119,11 +119,11 @@ export function StorageHealthNotice({
           <p>{BACKUP_REMINDER_BODY}</p>
           <div className="storage-notice__actions">
             <Button
-              onClick={() => downloadFullBackup(data)}
+              onClick={() => void saveFullBackup(data)}
               size="compact"
               type="button"
             >
-              백업 내려받기
+              지금 백업하기
             </Button>
             <Button
               aria-label="백업 알림 일주일 동안 숨기기"

@@ -29,7 +29,7 @@ import {
   type CloudAuth,
   type CloudSession,
 } from "@super-gongik/app-model/sync/cloud-controller";
-import { readCloudActivation } from "../src/lib/sync/cloud-config";
+import { readCloudActivation, showCloudUi } from "../src/lib/sync/cloud-config";
 
 function seed(profileId: string): UserData {
   const profile = buildServiceProfile(
@@ -404,5 +404,16 @@ describe("account deletion", () => {
       kind: "ACCOUNT_CHANGED",
     });
     expect(deleteCalls).toBe(0);
+  });
+});
+
+describe("showCloudUi", () => {
+  it("hides sign-in and sync UI unless sync is ENABLED", () => {
+    expect(showCloudUi("RESTRICTED", false)).toBe(false);
+    expect(showCloudUi("OFF", false)).toBe(false);
+    expect(showCloudUi("ENABLED", false)).toBe(true);
+  });
+  it("keeps the panel for someone already signed in", () => {
+    expect(showCloudUi("RESTRICTED", true)).toBe(true);
   });
 });
