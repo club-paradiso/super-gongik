@@ -31,6 +31,17 @@ import { useStorageHealth } from "@/hooks/use-storage-health";
 import { STANDALONE_ONBOARDING_HINT } from "@/lib/storage-copy";
 
 type RestorePath = "file" | "cloud" | null;
+type WorkPatternChoice =
+  "" | "WEEKDAY_DAYTIME" | "NIGHT_SHIFT_ROTATION" | "RESIDENTIAL" | "OTHER";
+
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+const WORK_PATTERNS: ReadonlyArray<readonly [WorkPatternChoice, string]> = [
+  ["WEEKDAY_DAYTIME", "주간 출퇴근"],
+  ["NIGHT_SHIFT_ROTATION", "주·야간 교대"],
+  ["RESIDENTIAL", "합숙 근무"],
+  ["OTHER", "그 밖의 형태"],
+];
 
 export function Onboarding({
   data,
@@ -42,6 +53,13 @@ export function Onboarding({
   const [callUpDate, setCallUpDate] = useState("");
   const [expectedDischargeDate, setExpectedDischargeDate] = useState("");
   const [serviceCategory, setServiceCategory] = useState("");
+  // Shown and confirmed on this screen: most 사회복무요원 commute on
+  // weekdays, so it is the visible starting choice (never stored unseen).
+  const [workPattern, setWorkPattern] =
+    useState<WorkPatternChoice>("WEEKDAY_DAYTIME");
+  const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
+  // No default: an unanswered question keeps pay gated, as before.
+  const [prior, setPrior] = useState<"" | "NONE" | "HAS_PRIOR_SERVICE">("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [restorePath, setRestorePath] = useState<RestorePath>(null);
@@ -59,7 +77,10 @@ export function Onboarding({
   const cloudInProgress =
     cloud.phase === "CODE_SENT" || cloud.phase === "SIGNED_IN";
   const openPath: RestorePath = cloudInProgress ? "cloud" : restorePath;
-  const ready = isDateOnly(callUpDate) && isDateOnly(expectedDischargeDate);
+  const ready =
+    isDateOnly(callUpDate) &&
+    isDateOnly(expectedDischargeDate) &&
+    (workPattern !== "WEEKDAY_DAYTIME" || weekdays.length > 0);
   // Month-end call-ups whose end month lacks the day (SG-CALC-01): the
   // suggestion stays, but the user is asked to confirm it while it is still
   // the untouched suggestion.
@@ -98,6 +119,12 @@ export function Onboarding({
           defaultCommuteCost: null,
           defaultMealAllowanceOverride: null,
           timezone: "Asia/Seoul",
+          workPattern: workPattern || null,
+          workWeekdays:
+            workPattern === "WEEKDAY_DAYTIME" && weekdays.length
+              ? [...weekdays].sort((a, b) => a - b)
+              : null,
+          priorServiceCredit: prior || null,
         },
         context,
       ),
@@ -171,6 +198,76 @@ export function Onboarding({
                     <li>{monthEndNote}</li>
                   </ul>
                 ) : null}
+              </div>
+
+              <div className="setup-section">
+                <fieldset className="form-field choice-field choice-field--tiles">
+                  <legend>근무 형태</legend>
+                  {WORK_PATTERNS.map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        checked={workPattern === value}
+                        name="onboarding-work-pattern"
+                        onChange={() => setWorkPattern(value)}
+                        type="radio"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+                {workPattern === "WEEKDAY_DAYTIME" ? (
+                  <fieldset className="form-field choice-field weekday-field">
+                    <legend>근무 요일</legend>
+                    <div className="weekday-row">
+                      {WEEKDAY_LABELS.map((label, day) => (
+                        <label className="weekday-chip" key={label}>
+                          <input
+                            checked={weekdays.includes(day)}
+                            onChange={() =>
+                              setWeekdays((current) =>
+                                current.includes(day)
+                                  ? current.filter((value) => value !== day)
+                                  : [...current, day],
+                              )
+                            }
+                            type="checkbox"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                    <small className="setup-row__hint">
+                      휴가를 기록하면 이 요일로 차감 일수를 세요. 나중에 내
+                      정보에서 바꿀 수 있어요.
+                    </small>
+                  </fieldset>
+                ) : null}
+                <fieldset className="form-field choice-field choice-field--tiles choice-field--inline">
+                  <legend>
+                    현역 등 이전 복무 경력이 보수에 인정되나요?{" "}
+                    <span className="optional">선택</span>
+                  </legend>
+                  {(
+                    [
+                      ["NONE", "없어요"],
+                      ["HAS_PRIOR_SERVICE", "있어요"],
+                      ["", "모르겠어요"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label key={value || "unknown"}>
+                      <input
+                        checked={prior === value}
+                        name="onboarding-prior-service"
+                        onChange={() => setPrior(value)}
+                        type="radio"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                  <small className="setup-row__hint">
+                    답하면 이번 달 보수를 바로 계산해요. 모르면 비워 두세요.
+                  </small>
+                </fieldset>
               </div>
 
               <div className="setup-section setup-section--secondary">
