@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { CloudState } from "@/lib/sync/cloud-controller";
+import type { CloudState } from "@super-gongik/app-model/sync/cloud-controller";
 import { getCloudController } from "@/lib/sync/cloud";
 
 const SERVER_STATE: CloudState = {

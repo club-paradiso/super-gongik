@@ -110,7 +110,7 @@ Changing a limit is a new migration.
 
 ### Client behaviour
 
-- `categorize()` (`apps/web/src/lib/sync/supabase-transport.ts`, also used
+- `categorize()` (`packages/app-model/src/sync/supabase-transport.ts`, also used
   unchanged by the iOS core) maps any `SGQnn` code to the transport category
   `QUOTA_EXCEEDED`; `SyncTransportError.code` keeps the code (never the
   server message).

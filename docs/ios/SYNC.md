@@ -11,9 +11,9 @@ open (issue #29). Design: [CLOUD_SYNC.md](../CLOUD_SYNC.md),
 CloudSyncView / CloudModel (Swift, @MainActor)
         │ facade calls (cloudStart, cloudPreview, cloudEnable, …)
         ▼
-JavaScriptCore: apps/web/src/lib/sync/cloud-controller.ts   (unchanged)
+JavaScriptCore: packages/app-model/src/sync/cloud-controller.ts   (unchanged)
                 packages/domain/src/sync engine + scheduler (unchanged)
-                apps/web/src/lib/sync/supabase-transport.ts (unchanged)
+                packages/app-model/src/sync/supabase-transport.ts (unchanged)
                 packages/native-core/src/postgrest.ts  ← supabase-js subset
         │ host functions: http, authSession, authSendCode, authVerifyCode,
         │ authSignOut, setTimer, clearTimer, cloudStateChanged

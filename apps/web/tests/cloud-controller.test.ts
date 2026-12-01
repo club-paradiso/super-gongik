@@ -22,7 +22,7 @@ import {
   createCloudController,
   type CloudAuth,
   type CloudSession,
-} from "../src/lib/sync/cloud-controller";
+} from "@super-gongik/app-model/sync/cloud-controller";
 import {
   mayHaveSession,
   sessionStorageKey,

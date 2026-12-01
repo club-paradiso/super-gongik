@@ -1,0 +1,33 @@
+{
+  "name": "@super-gongik/app-model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Framework-free view models and copy shared by the web app and the native iOS client (bundled into sg-core.js). No React, no DOM-only APIs at import time.",
+  "exports": {
+    "./event-display": "./src/event-display.ts",
+    "./event-form": "./src/event-form.ts",
+    "./home-model": "./src/home-model.ts",
+    "./import-model": "./src/import-model.ts",
+    "./live-service-progress": "./src/live-service-progress.ts",
+    "./money-model": "./src/money-model.ts",
+    "./pdf-table": "./src/pdf-table.ts",
+    "./projections": "./src/projections.ts",
+    "./regional-transit-fares": "./src/regional-transit-fares.ts",
+    "./restore-copy": "./src/restore-copy.ts",
+    "./sync-copy": "./src/sync-copy.ts",
+    "./sync/cloud-controller": "./src/sync/cloud-controller.ts",
+    "./sync/supabase-transport": "./src/sync/supabase-transport.ts"
+  },
+  "scripts": {
+    "lint": "eslint src --config ../../eslint.config.mjs --max-warnings=0",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@super-gongik/domain": "workspace:*",
+    "@super-gongik/importer": "workspace:*",
+    "@super-gongik/rules": "workspace:*",
+    "@supabase/supabase-js": "^2.117.1",
+    "zod": "^4.6.7"
+  }
+}

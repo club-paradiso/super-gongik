@@ -18,14 +18,14 @@ import {
 // DOM imports. The native client runs them unchanged instead of
 // re-implementing their phase, milestone and pay-card decisions in Swift, so
 // both clients show the same hero, leave card and pay card for the same data.
-import { buildHomeModel } from "@/lib/home-model";
-import { buildAppProjection } from "@/lib/projections";
+import { buildHomeModel } from "@super-gongik/app-model/home-model";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 import {
   CATEGORY_LABELS,
   EVENT_CATEGORY,
   describeTiming,
   eventLabel,
-} from "@/lib/event-display";
+} from "@super-gongik/app-model/event-display";
 
 /**
  * Display strings for the leave screen, formatted exactly as the web ledger

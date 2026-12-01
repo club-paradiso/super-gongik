@@ -26,7 +26,7 @@ SuperGongikKit (Swift package, apps/ios/Packages/SuperGongikKit)
         │ sg-core.js (generated, committed, CI-verified)
         ▼
 packages/native-core (TypeScript facade)  →  packages/domain, rules, importer
-                                           →  apps/web/src/lib pure modules
+                                           →  packages/app-model (shared view models)
 ```
 
 ## Rules

@@ -11,7 +11,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { downloadTextFile } from "@/lib/download";
-import { restoreErrorTitle } from "@/lib/restore-copy";
+import { restoreErrorTitle } from "@super-gongik/app-model/restore-copy";
 
 /**
  * Undo for the latest restore (OPERATION LIBERATION 02-B, SG-DATA-05). Shows

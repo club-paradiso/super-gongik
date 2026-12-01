@@ -9,7 +9,10 @@ import {
   deriveServiceWorkdays,
 } from "@super-gongik/rules";
 
-import { buildLedgerForProfile, evaluateCompensation } from "@/lib/projections";
+import {
+  buildLedgerForProfile,
+  evaluateCompensation,
+} from "@super-gongik/app-model/projections";
 
 import { dataWithRecords, TODAY } from "./records";
 

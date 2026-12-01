@@ -47,8 +47,8 @@ import {
   formatDayHeading,
   formatKoreanMonth,
   type EventCategory,
-} from "@/lib/event-display";
-import type { AppProjection } from "@/lib/projections";
+} from "@super-gongik/app-model/event-display";
+import type { AppProjection } from "@super-gongik/app-model/projections";
 
 export type CalendarView = "month" | "agenda" | "ledger";
 

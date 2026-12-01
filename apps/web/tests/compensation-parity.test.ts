@@ -27,9 +27,9 @@ import {
 } from "@super-gongik/domain";
 import { compensationAvailabilityCaption } from "@super-gongik/rules";
 
-import { buildHomeModel } from "../src/lib/home-model";
-import { evaluateMoneyMonth } from "../src/lib/money-model";
-import { buildAppProjection } from "../src/lib/projections";
+import { buildHomeModel } from "@super-gongik/app-model/home-model";
+import { evaluateMoneyMonth } from "@super-gongik/app-model/money-model";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 

@@ -24,7 +24,7 @@ import {
   compensationExportMonths,
   compensationHistoryToCsv,
 } from "../src/lib/compensation-csv";
-import { evaluateMoneyMonth } from "../src/lib/money-model";
+import { evaluateMoneyMonth } from "@super-gongik/app-model/money-model";
 
 function context(): CommandContext {
   let counter = 0;

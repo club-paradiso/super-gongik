@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * The few supabase-js query-builder calls `createSupabaseTransport`
- * (apps/web/src/lib/sync/supabase-transport.ts) makes, implemented over the
+ * (packages/app-model/src/sync/supabase-transport.ts) makes, implemented over the
  * native host's HTTP so the web transport — its request shapes, response
  * schemas, error categories and account pinning — runs unchanged on iOS.
  *

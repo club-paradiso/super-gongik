@@ -1,4 +1,4 @@
-import { syncLabel } from "@/lib/sync-copy";
+import { syncLabel } from "@super-gongik/app-model/sync-copy";
 import {
   createProfile,
   createServiceEvent,

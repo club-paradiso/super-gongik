@@ -6,7 +6,7 @@ import { createBrowserStorage } from "@/lib/browser-storage";
 import {
   createCloudController,
   type CloudController,
-} from "./cloud-controller";
+} from "@super-gongik/app-model/sync/cloud-controller";
 import {
   mayHaveSession,
   readCloudActivation,

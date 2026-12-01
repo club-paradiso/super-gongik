@@ -22,12 +22,12 @@ import { useLiveServiceProgress } from "@/hooks/use-seoul-today";
 import {
   formatLiveCompletionPercentage,
   formatLiveCountdown,
-} from "@/lib/live-service-progress";
+} from "@super-gongik/app-model/live-service-progress";
 import {
   EVENT_CATEGORY,
   describeTiming,
   eventLabel,
-} from "@/lib/event-display";
+} from "@super-gongik/app-model/event-display";
 import {
   formatShortDate,
   formatWon,
@@ -35,7 +35,7 @@ import {
   type HomeAgendaItem,
   type HomeHero,
   type HomeModel,
-} from "@/lib/home-model";
+} from "@super-gongik/app-model/home-model";
 
 export function serviceStateLabel(
   state: "NOT_STARTED" | "IN_SERVICE" | "COMPLETED",

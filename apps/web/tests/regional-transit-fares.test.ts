@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   regionalFareSuggestion,
   RESIDENCE_REGIONS,
-} from "@/lib/regional-transit-fares";
+} from "@super-gongik/app-model/regional-transit-fares";
 
 describe("regional transit fare suggestions", () => {
   it("uses verified Seoul city-bus cash fare as a round-trip suggestion", () => {

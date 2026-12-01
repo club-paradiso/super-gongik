@@ -12,8 +12,8 @@ import {
   type CloudAuth,
   type CloudSession,
   type SyncRestricted,
-} from "@/lib/sync/cloud-controller";
-import { createSupabaseTransport } from "@/lib/sync/supabase-transport";
+} from "@super-gongik/app-model/sync/cloud-controller";
+import { createSupabaseTransport } from "@super-gongik/app-model/sync/supabase-transport";
 
 import { host } from "./host";
 import { createPostgrestClient, type HttpResponse } from "./postgrest";

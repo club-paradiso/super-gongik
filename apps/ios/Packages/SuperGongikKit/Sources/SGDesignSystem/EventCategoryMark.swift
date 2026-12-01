@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Visual encoding of the web's event categories (`apps/web/src/lib/event-display.ts`).
+/// Visual encoding of the web's event categories (`packages/app-model/src/event-display.ts`).
 /// The category of each event type and its label come from the shared core;
 /// this type only owns how a category looks. Category is never encoded by
 /// color alone: each has its own shape, and every use shows the label.

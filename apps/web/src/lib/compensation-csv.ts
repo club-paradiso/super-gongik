@@ -12,7 +12,7 @@ import {
   type MonthlyCompensationEvaluation,
 } from "@super-gongik/rules";
 
-import { evaluateMoneyMonth } from "@/lib/money-model";
+import { evaluateMoneyMonth } from "@super-gongik/app-model/money-model";
 
 /**
  * Month-by-month compensation export (급여 내역 CSV).

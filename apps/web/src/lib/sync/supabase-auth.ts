@@ -2,9 +2,9 @@ import {
   CloudAuthError,
   type CloudAuth,
   type CloudSession,
-} from "./cloud-controller";
+} from "@super-gongik/app-model/sync/cloud-controller";
 import type { CloudConfig } from "./cloud-config";
-import { createSupabaseTransport } from "./supabase-transport";
+import { createSupabaseTransport } from "@super-gongik/app-model/sync/supabase-transport";
 import { currentAuthRedirectURL } from "./social-auth";
 
 /**

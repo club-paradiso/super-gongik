@@ -257,7 +257,7 @@ const liveInstants = [
 const liveProgress: FixtureSuite = {
   suite: "live-progress",
   description:
-    "Second-level progress (apps/web/src/lib/live-service-progress.ts), continuous completion and the floored home percentage.",
+    "Second-level progress (packages/app-model/src/live-service-progress.ts), continuous completion and the floored home percentage.",
   engines: ["jsc", "swift"],
   cases: [
     ...liveInstants.map((iso) =>

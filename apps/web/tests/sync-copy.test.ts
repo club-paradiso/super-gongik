@@ -8,12 +8,12 @@ import {
   type SyncStatus,
 } from "@super-gongik/domain";
 
-import type { CloudState } from "../src/lib/sync/cloud-controller";
+import type { CloudState } from "@super-gongik/app-model/sync/cloud-controller";
 import {
   backupQuotaMessage,
   conflictSides,
   syncLabel,
-} from "../src/lib/sync-copy";
+} from "@super-gongik/app-model/sync-copy";
 
 const base: ServiceProfileInput = {
   callUpDate: "2025-12-17",

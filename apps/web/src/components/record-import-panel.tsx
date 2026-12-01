@@ -48,7 +48,7 @@ import {
   rowStatuses as computeRowStatuses,
   type EventOverride,
   type RowStatus,
-} from "@/lib/import-model";
+} from "@super-gongik/app-model/import-model";
 const EVENT_OPTIONS = SERVICE_EVENT_TYPES.map((value) => ({
   value,
   label: SERVICE_EVENT_TYPE_LABELS[value],

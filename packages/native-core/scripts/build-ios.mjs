@@ -19,7 +19,6 @@ const outFile = resolve(outDir, "sg-core.js");
 await build({
   input: resolve(packageRoot, "src/entry-ios.ts"),
   platform: "neutral",
-  resolve: { alias: { "@": resolve(packageRoot, "../../apps/web/src") } },
   logLevel: "warn",
   output: {
     file: outFile,

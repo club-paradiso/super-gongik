@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// 기관 기록 가져오기 (CSV/TSV). Parsing, row statuses, default selection,
 /// user edits and the commit are the web import panel's shared rules
-/// (`lib/import-model.ts` + `packages/importer`). Nothing is stored until the
+/// (`packages/app-model/src/import-model.ts` + `packages/importer`). Nothing is stored until the
 /// user confirms the preview.
 struct RecordImportView: View {
     struct Candidate: Decodable, Sendable, Identifiable {

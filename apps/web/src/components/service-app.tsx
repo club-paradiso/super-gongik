@@ -32,9 +32,9 @@ import { StorageNotice } from "@/components/storage-notice";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { useAppData } from "@/hooks/use-app-data";
 import { useSeoulToday } from "@/hooks/use-seoul-today";
-import { buildHomeModel } from "@/lib/home-model";
+import { buildHomeModel } from "@super-gongik/app-model/home-model";
 import { recoveryReason } from "@/lib/recovery-copy";
-import { buildAppProjection } from "@/lib/projections";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 
 type AppTab = "home" | "calendar" | "money" | "profile";
 

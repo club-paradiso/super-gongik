@@ -70,7 +70,7 @@ public struct ServiceProgress: Hashable, Sendable, Codable {
     }
 }
 
-/// Mirror of `calculateLiveServiceProgress` (apps/web/src/lib/live-service-progress.ts)
+/// Mirror of `calculateLiveServiceProgress` (packages/app-model/src/live-service-progress.ts)
 /// and `continuousServiceCompletion` (packages/domain/src/service/milestones.ts).
 ///
 /// Only the in-app hero ticks every second, and only while visible. Widgets

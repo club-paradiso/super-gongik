@@ -27,7 +27,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { EVENT_TYPE_GROUPS } from "@/lib/event-display";
+import { EVENT_TYPE_GROUPS } from "@super-gongik/app-model/event-display";
 import {
   applyFormPatch,
   describeDayCount,
@@ -36,7 +36,7 @@ import {
   initialState,
   timingFromForm,
   type FormState,
-} from "@/lib/event-form";
+} from "@super-gongik/app-model/event-form";
 import { useUnsavedEdits } from "@/lib/unsaved-edits";
 
 export type EventSaveResult =

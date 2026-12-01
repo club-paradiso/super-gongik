@@ -6,8 +6,8 @@ import { bench, describe } from "vitest";
 
 import { createServiceEvent, userDataSchema } from "@super-gongik/domain";
 
-import { buildHomeModel } from "@/lib/home-model";
-import { buildAppProjection } from "@/lib/projections";
+import { buildHomeModel } from "@super-gongik/app-model/home-model";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 
 import { dataWithRecords, TODAY } from "./records";
 
