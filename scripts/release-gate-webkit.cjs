@@ -250,6 +250,9 @@ async function runHomeStates(browser, viewport) {
             height: rect.height,
           };
         })
+        // Not rendered (display: none, e.g. the Warrior-only hero tray in
+        // the standard theme) is not a touch target.
+        .filter((rect) => rect.width > 0 || rect.height > 0)
         .filter((rect) => rect.width < 44 || rect.height < 44),
     );
     assert.deepEqual(small, [], `${label}: touch targets under 44px`);
