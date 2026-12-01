@@ -223,3 +223,527 @@
     0 0 0 2px var(--surface),
     0 0 0 3.5px var(--ornament);
 }
+
+/* ── Stitch master-synthesis home (web) ─────────────────────────────────
+   The RPG direction the iOS Stitch work reached (docs/design/
+   STITCH-REAL-FIDELITY-AUDIT-2026-10.md): the S-dragon night-sky hero, a
+   gold D-day, a journey trail and an action tray. Elements below are hidden
+   in the standard theme, which keeps its calm hero. */
+.journey-trail,
+.hero-actions,
+.tab-button__world {
+  display: none;
+}
+
+[data-theme="warrior"] .hero {
+  background:
+    linear-gradient(
+      180deg,
+      rgb(0 12 63 / 62%) 0%,
+      rgb(8 31 104 / 38%) 34%,
+      rgb(14 18 58 / 78%) 70%,
+      rgb(14 18 58 / 96%) 100%
+    ),
+    url("./assets/warrior-hero.webp") center 22% / cover no-repeat,
+    var(--gradient-hero);
+  padding-top: var(--space-5);
+  text-align: center;
+}
+
+/* The artwork replaces the halo arcs. */
+[data-theme="warrior"] .hero::before {
+  display: none;
+}
+
+[data-theme="warrior"] .hero__top {
+  justify-content: center;
+}
+
+[data-theme="warrior"] .hero__eyebrow {
+  flex-direction: column-reverse;
+  gap: 6px;
+}
+
+[data-theme="warrior"] .hero__eyebrow .world-eyebrow {
+  margin: 0;
+  border: 1px solid rgb(253 207 124 / 45%);
+  border-radius: 999px;
+  background: rgb(9 12 40 / 55%);
+  padding: 5px 10px;
+  color: #fdcf7c;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+[data-theme="warrior"] .hero__headline {
+  justify-content: center;
+  margin-top: var(--space-1);
+  font-size: clamp(64px, 22vw, 108px);
+  line-height: 1;
+}
+
+[data-theme="warrior"] .hero__days {
+  background: linear-gradient(180deg, #fff1cf 0%, #fdcf7c 48%, #d9973d 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 14px rgb(253 207 124 / 32%));
+}
+
+[data-theme="warrior"] .hero__days small {
+  color: #fdcf7c;
+}
+
+[data-theme="warrior"] .hero__countdown {
+  color: #fff1cf;
+}
+
+[data-theme="warrior"] .hero__date {
+  color: #fff1cf;
+  font-size: var(--font-body);
+}
+
+[data-theme="warrior"] .hero__progress,
+[data-theme="warrior"] .hero__next {
+  text-align: left;
+}
+
+/* Journey trail: call-up, last milestones passed, today, the next one,
+   discharge. */
+[data-theme="warrior"] .journey-trail {
+  display: block;
+  margin-top: var(--space-4);
+  border: 1px solid rgb(253 207 124 / 24%);
+  border-radius: 16px;
+  background: rgb(9 12 40 / 62%);
+  padding: 12px 10px 10px;
+  text-align: left;
+}
+
+.journey-trail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 0 0 12px;
+  padding: 0 4px;
+  color: var(--hero-fg-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.journey-trail__en {
+  margin-right: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.journey-trail__head strong {
+  color: #fdcf7c;
+  font-size: 12px;
+}
+
+.journey-trail__steps {
+  position: relative;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-trail__steps::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 8%;
+  left: 8%;
+  height: 2px;
+  background: rgb(255 255 255 / 18%);
+}
+
+.journey-trail__step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.journey-trail__dot {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgb(255 255 255 / 32%);
+  border-radius: 50%;
+  background: #262b66;
+}
+
+.journey-trail__step[data-state="done"] .journey-trail__dot {
+  border-color: #c9c4ff;
+  background: #7068dc;
+}
+
+.journey-trail__step[data-state="now"] .journey-trail__dot {
+  width: 24px;
+  height: 24px;
+  margin-top: -2px;
+  border: 3px solid #fff1cf;
+  background: #fdcf7c;
+  box-shadow: 0 0 0 4px rgb(253 207 124 / 26%);
+}
+
+.journey-trail__label {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--hero-fg-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.journey-trail__step[data-state="now"] .journey-trail__label {
+  color: #fdcf7c;
+  font-weight: 750;
+}
+
+/* Action tray at the foot of the hero. */
+[data-theme="warrior"] .hero-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px;
+  gap: 8px;
+  margin-top: var(--space-3);
+}
+
+.hero-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 56px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+  padding: 8px 12px;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hero-actions button > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.hero-actions small {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.78;
+  white-space: nowrap;
+}
+
+.hero-actions .hero-actions__primary {
+  border-color: transparent;
+  background: #fdcf7c;
+  color: #14173e;
+}
+
+.hero-actions .hero-actions__icon {
+  justify-content: center;
+  padding: 0;
+}
+
+.hero-actions button:focus-visible {
+  outline: 2px solid #fff1cf;
+  outline-offset: 2px;
+}
+
+/* Tab bar: the world name under each tab. */
+[data-theme="warrior"] .tab-button__world {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+[data-theme="warrior"] .tab-button--active .tab-button__world {
+  color: var(--accent-primary);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="warrior"] .journey-trail {
+    background: #0e123a;
+  }
+}
+
+/* ── 캘린더 · 급여 (Stitch calendar dark HUD / supply ledger) ────────────
+   Two summary surfaces become night-sky HUD plates in both color schemes.
+   Tokens are re-scoped on the plate, so dates, marks, chips, today and the
+   selection follow the dark Warrior palette without per-element rules. */
+[data-theme="warrior"] .month-card,
+[data-theme="warrior"] .money-summary {
+  --surface: #13173d;
+  --surface-raised: #1b204e;
+  --surface-interactive: rgb(255 255 255 / 9%);
+  --surface-hover: rgb(255 255 255 / 12%);
+  --border: rgb(253 207 124 / 22%);
+  --border-strong: rgb(253 207 124 / 36%);
+  --text-primary: #fef1d3;
+  --text-secondary: #cbd5e1;
+  --text-tertiary: #a7b1cb;
+  --accent-primary: #fdcf7c;
+  --accent-hover: #ffe2a8;
+  --on-accent: #0a1030;
+  --selected-background: rgb(253 207 124 / 16%);
+  --selected-border: #fdcf7c;
+  --focus-ring: #fdcf7c;
+  --success: #84dcbb;
+  --success-background: #143a33;
+  --warning: #f5c97f;
+  --warning-background: #372c1d;
+  --danger: #ffa9b5;
+  --info: #a9c6ff;
+  --cat-leave: #84dcbb;
+  --cat-sick: #f5c97f;
+  --cat-attendance: #bdb3f5;
+  --cat-attendance-bg: #2a2553;
+  --cat-attendance-fg: #d3cdfa;
+  --cat-duty: #a9c6ff;
+  --cat-nonpayable: #ffa9b5;
+  --cat-note: #a0a8c6;
+  --money-inset: rgb(255 255 255 / 8%);
+  --money-sun: #fdcf7c;
+
+  border-color: var(--border);
+  background:
+    radial-gradient(
+      70% 55% at 85% -10%,
+      rgb(89 82 173 / 55%) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 40% at 10% 110%,
+      rgb(253 207 124 / 12%) 0%,
+      transparent 70%
+    ),
+    linear-gradient(180deg, #0b1450 0%, #121646 55%, #0e1238 100%);
+  color: var(--text-primary);
+  box-shadow:
+    inset 0 0 0 1px rgb(253 207 124 / 10%),
+    0 12px 28px rgb(9 12 40 / 28%);
+}
+
+[data-theme="warrior"] .month-card .world-eyebrow,
+[data-theme="warrior"] .money-summary .world-eyebrow {
+  color: #fdcf7c;
+}
+
+/* Gold today disc with a halo, as in the Stitch HUD. */
+[data-theme="warrior"] .month-card .month-cell.is-today .month-cell__day {
+  box-shadow:
+    0 0 0 2px #13173d,
+    0 0 0 3.5px rgb(253 207 124 / 55%),
+    0 0 14px rgb(253 207 124 / 35%);
+}
+
+/* Supply ledger: the known amount in gold. */
+[data-theme="warrior"]
+  .money-summary
+  .money-summary__amount:not(.money-summary__amount--pending) {
+  background: linear-gradient(180deg, #fff1cf 0%, #fdcf7c 55%, #d9973d 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  font-size: 40px;
+}
+
+/* Remaining-leave strip: a gilded banner edge. */
+[data-theme="warrior"] .leave-strip {
+  border-left: 3px solid var(--ornament);
+}
+
+/* Section banners on the money page. */
+[data-theme="warrior"] .attendance-editor > h2::before,
+[data-theme="warrior"] .rule-note h2::before,
+[data-theme="warrior"] .money-history > h2::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.95em;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  background: var(--accent-primary);
+  vertical-align: -0.12em;
+}
+
+/* Quest log: records of the selected day lead with a gilded edge. */
+[data-theme="warrior"] .day-panel .event-row {
+  box-shadow: inset 3px 0 0 var(--ornament-soft);
+}
+
+/* The month title keeps the row; its world name goes underneath so the
+   today/prev/next controls never leave the plate. */
+[data-theme="warrior"] .month-header h2 .world-eyebrow {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 10px;
+}
+
+/* ── 내 정보 (Stitch CHARACTER sheet) ───────────────────────────────────── */
+.character-card {
+  display: none;
+}
+
+[data-theme="warrior"] .character-card {
+  --text-primary: #fef1d3;
+  --text-secondary: #cbd5e1;
+
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  border: 1px solid rgb(253 207 124 / 22%);
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(
+      70% 60% at 90% -10%,
+      rgb(89 82 173 / 55%) 0%,
+      transparent 70%
+    ),
+    linear-gradient(180deg, #0b1450 0%, #121646 55%, #0e1238 100%);
+  padding: 16px;
+  color: var(--text-primary);
+  box-shadow:
+    inset 0 0 0 1px rgb(253 207 124 / 10%),
+    0 12px 28px rgb(9 12 40 / 28%);
+}
+
+.character-card__avatar {
+  width: 64px;
+  height: 64px;
+  border: 2px solid #fdcf7c;
+  border-radius: 50%;
+  background: url("./assets/warrior-hero.webp") 30% 55% / 210% no-repeat;
+  box-shadow: 0 0 0 4px rgb(253 207 124 / 18%);
+}
+
+.character-card__body {
+  min-width: 0;
+}
+
+.character-card__body p {
+  margin: 0;
+}
+
+.character-card__eyebrow {
+  color: #fdcf7c;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.character-card__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.character-card__rank {
+  border: 1px solid rgb(253 207 124 / 50%);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: #fdcf7c;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.character-card__meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.character-card__stats {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.character-card__stats div {
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 8%);
+  padding: 8px 10px;
+}
+
+.character-card__stats dt {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-weight: 650;
+}
+
+.character-card__stats dd {
+  margin: 2px 0 0;
+  color: #fdcf7c;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* Settings groups lead with a banner bar like other summary heads. */
+[data-theme="warrior"] .settings-group__title::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.95em;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  background: var(--accent-primary);
+  vertical-align: -0.12em;
+}
+
+/* Desktop side navigation: the world name sits beside the label on the
+   same row instead of wrapping under the icon. */
+[data-theme="warrior"] .desktop-nav .tab-button__world {
+  grid-column: 2;
+  margin-top: -2px;
+  font-size: 9px;
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button {
+  row-gap: 1px;
+  align-content: center;
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button__icon {
+  grid-row: span 2;
+}
+
+/* The side navigation sits on the night sky in both schemes. */
+[data-theme="warrior"] .desktop-nav .tab-button__world {
+  color: rgb(255 255 255 / 62%);
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button--active .tab-button__world {
+  color: #fdcf7c;
+}

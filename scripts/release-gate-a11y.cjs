@@ -44,7 +44,7 @@ async function audit(page, label, results) {
   results.push({ label, violations });
 }
 
-async function run(colorScheme) {
+async function run(colorScheme, theme = "standard") {
   const browser = await playwright[engine].launch();
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -58,6 +58,14 @@ async function run(colorScheme) {
   });
   const results = [];
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+  if (theme !== "standard") {
+    // The theme is read before paint (src/lib/theme.ts); set it, then reload.
+    await page.evaluate(
+      (value) => localStorage.setItem("super-gongik:theme", value),
+      theme,
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+  }
   await page.locator("#onboarding-title").waitFor();
   await audit(page, "onboarding", results);
   await page.locator('input[type="date"]').nth(0).fill("2026-03-16");
@@ -85,11 +93,19 @@ async function run(colorScheme) {
   await page.goto(`${baseUrl}/privacy`, { waitUntil: "domcontentloaded" });
   await audit(page, "privacy", results);
   await browser.close();
-  return results.map((result) => ({ ...result, colorScheme }));
+  return results.map((result) => ({
+    ...result,
+    colorScheme: theme === "standard" ? colorScheme : `${theme}-${colorScheme}`,
+  }));
 }
 
 async function main() {
-  const all = [...(await run("light")), ...(await run("dark"))];
+  const all = [
+    ...(await run("light")),
+    ...(await run("dark")),
+    ...(await run("light", "warrior")),
+    ...(await run("dark", "warrior")),
+  ];
   let failed = 0;
   for (const result of all) {
     const count = result.violations.length;
@@ -102,8 +118,8 @@ async function main() {
       for (const node of violation.nodes) console.log(`    ${node}`);
     }
   }
-  if (all.length !== 14) {
-    console.error(`Expected 14 audits, ran ${all.length}: not a pass.`);
+  if (all.length !== 28) {
+    console.error(`Expected 28 audits, ran ${all.length}: not a pass.`);
     process.exit(1);
   }
   if (failed) process.exit(1);

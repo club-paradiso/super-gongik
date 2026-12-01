@@ -340,6 +340,14 @@ function formatTodayHeading(date: DateOnly) {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 ${WEEKDAY_NAMES[weekday]}요일`;
 }
 
+/* Warrior theme only (theme-warrior.css); decorative, never the name. */
+const TAB_WORLD_LABELS: Record<string, string> = {
+  홈: "JOURNEY",
+  캘린더: "QUEST LOG",
+  급여: "SUPPLY",
+  "내 정보": "CHARACTER",
+};
+
 function TabButton({
   active,
   icon: Icon,
@@ -362,6 +370,11 @@ function TabButton({
         <Icon aria-hidden="true" size={22} strokeWidth={active ? 2.3 : 1.9} />
       </span>
       <span className="tab-button__label">{label}</span>
+      {TAB_WORLD_LABELS[label] ? (
+        <span aria-hidden="true" className="tab-button__world">
+          {TAB_WORLD_LABELS[label]}
+        </span>
+      ) : null}
     </button>
   );
 }

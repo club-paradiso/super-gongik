@@ -38,6 +38,7 @@ import {
 import { EventEditor, type EventSaveResult } from "@/components/event-editor";
 import { LeaveLedgerPanel } from "@/components/leave-ledger-panel";
 import { Button } from "@/components/ui/button";
+import { WorldEyebrow } from "@/components/ui/world-eyebrow";
 import {
   CATEGORY_LABELS,
   EVENT_CATEGORY,
@@ -390,7 +391,10 @@ function MonthView({
       {aside}
       <div className="month-card">
         <div className="month-header">
-          <h2 aria-live="polite">{formatKoreanMonth(month)}</h2>
+          <h2 aria-live="polite">
+            {formatKoreanMonth(month)}
+            <WorldEyebrow>OPERATION CYCLE</WorldEyebrow>
+          </h2>
           <div className="month-header__controls">
             <button
               className="month-header__today"
@@ -556,6 +560,7 @@ function MonthView({
         <header>
           <h3 className="num">
             {formatDayHeading(selectedDate, dayOfWeek(selectedDate))}
+            <WorldEyebrow>QUEST LOG</WorldEyebrow>
           </h3>
           <button
             className="text-button"

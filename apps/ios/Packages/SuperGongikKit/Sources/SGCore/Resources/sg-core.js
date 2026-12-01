@@ -6483,6 +6483,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const absolute = Math.abs(doubled);
 			const days = Math.floor(absolute / (2 * workdayMinutes));
 			const remainder = Math.floor((absolute - days * 2 * workdayMinutes) / 2);
+			if (remainder * 2 === workdayMinutes) return `${sign}${days}.5일`;
 			const parts = [`${days}일`];
 			if (remainder) parts.push(formatMinutes(remainder));
 			return sign + parts.join(" ");
