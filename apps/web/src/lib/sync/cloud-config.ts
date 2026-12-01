@@ -65,3 +65,16 @@ export function mayHaveSession(
     /access_token=|error_description=/.test(location.hash)
   );
 }
+
+/**
+ * Whether to show any sign-in or sync UI. Only when sync is ENABLED: a
+ * paused cloud must not be advertised (people read a login button as a
+ * working feature). Someone already signed in keeps the panel so they can
+ * still download or delete their cloud data and sign out.
+ */
+export function showCloudUi(
+  activation: CloudActivationSetting,
+  hasSession: boolean,
+): boolean {
+  return activation === "ENABLED" || hasSession;
+}

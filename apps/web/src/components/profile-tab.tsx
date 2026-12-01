@@ -32,6 +32,7 @@ import {
 
 import { BackupPanel, downloadFullBackup } from "@/components/backup-panel";
 import { CloudSyncPanel } from "@/components/cloud-sync-panel";
+import { readCloudActivation, showCloudUi } from "@/lib/sync/cloud-config";
 import { InstallPanel } from "@/components/install-guide";
 import { RecordImportPanel } from "@/components/record-import-panel";
 import { StorageStatusPanel } from "@/components/storage-health";
@@ -122,8 +123,8 @@ export function ProfileTab({
               <>
                 <h3>이 기기에만 저장돼요</h3>
                 <p>
-                  동기화를 켜지 않으면 서버로 보내지 않아요. 백업 파일을 직접
-                  보관해 주세요.
+                  서버로 보내지 않아요. 폰을 바꾸거나 브라우저 데이터를 지우기
+                  전에 백업 파일을 보관해 주세요.
                 </p>
               </>
             )}
@@ -143,14 +144,19 @@ export function ProfileTab({
           syncEnabled={syncing}
         />
 
-        <CloudSyncPanel
-          onRestoreBackup={(text, label) => {
-            setCloudBackup({ text, label, nonce: Date.now() });
-            document
-              .getElementById("backup-title")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-        />
+        {showCloudUi(
+          readCloudActivation(),
+          signedIn || cloud.phase === "CODE_SENT",
+        ) ? (
+          <CloudSyncPanel
+            onRestoreBackup={(text, label) => {
+              setCloudBackup({ text, label, nonce: Date.now() });
+              document
+                .getElementById("backup-title")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          />
+        ) : null}
         <p className="field-hint">
           어떤 정보를 어디에 저장하고 언제 기기 밖으로 보내는지:{" "}
           <Link className="privacy-link" href="/privacy" prefetch={false}>

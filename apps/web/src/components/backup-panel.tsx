@@ -1,7 +1,12 @@
 "use client";
 
 import { DatabaseBackup, Download, FileJson, Upload } from "lucide-react";
-import { type ChangeEvent, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   MAX_BACKUP_BYTES,
@@ -60,6 +65,47 @@ export function downloadFullBackup(data: UserData) {
   );
   getBackupReminderStore().recordExport();
 }
+
+/** The share sheet can take a file here (iOS/Android Safari, Chrome). */
+export function canShareBackupFile(): boolean {
+  if (typeof navigator === "undefined" || !navigator.canShare) return false;
+  try {
+    return navigator.canShare({
+      files: [new File(["{}"], "probe.json", { type: "application/json" })],
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Hand the full backup to the system share sheet, so it can go straight to
+ * iCloud Drive (파일에 저장), KakaoTalk 나에게 보내기 or mail. Falls back to
+ * a download where files cannot be shared. Cancelling the sheet is not an
+ * export, so the reminder is reset only when the share resolves.
+ */
+export async function saveFullBackup(data: UserData): Promise<void> {
+  if (!canShareBackupFile()) {
+    downloadFullBackup(data);
+    return;
+  }
+  const now = new Date();
+  const file = new File(
+    [serializeBackup(createBackup(data, now.toISOString()))],
+    `super-gongik-backup-${stamp(now)}.json`,
+    { type: "application/json" },
+  );
+  try {
+    await navigator.share({ files: [file], title: "슈퍼공익 백업 파일" });
+    getBackupReminderStore().recordExport();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    // Share refused (no activation, policy): download instead.
+    downloadFullBackup(data);
+  }
+}
+
+const noSubscribe = () => () => {};
 
 function formatTime(value: string) {
   const time = Date.parse(value);
@@ -177,6 +223,12 @@ export function BackupPanel({
   >({});
   const [confirmed, setConfirmed] = useState<{ revision: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Server render: false (it cannot know the browser); client: real answer.
+  const shareable = useSyncExternalStore(
+    noSubscribe,
+    canShareBackupFile,
+    () => false,
+  );
   const today = useSeoulToday();
 
   const current = summarizeUserData(data, "");
@@ -352,7 +404,9 @@ export function BackupPanel({
           <p>
             {syncEnabled
               ? "동기화와 별개로, 백업 파일을 내려받아 두면 원하는 시점으로 되돌릴 수 있어요."
-              : "기록은 이 기기에만 있어요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업 파일을 내려받아 두세요."}
+              : shareable
+                ? "기록은 이 기기에만 있어요. 백업 파일을 iCloud 파일, 카카오톡 ‘나에게 보내기’, 메일 같은 다른 곳에 보관해 두면 폰을 바꿔도 이 파일로 복원할 수 있어요."
+                : "기록은 이 기기에만 있어요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업 파일을 내려받아 다른 곳에 보관해 두세요."}
           </p>
         </div>
         <span className="panel-head__icon" aria-hidden="true">
@@ -364,11 +418,11 @@ export function BackupPanel({
         <div className="backup-actions">
           <Button
             disabled={!hasCurrentData}
-            onClick={() => downloadFullBackup(data)}
+            onClick={() => void saveFullBackup(data)}
             type="button"
           >
             <FileJson aria-hidden="true" size={18} />
-            전체 백업 (JSON)
+            {shareable ? "백업 파일 저장·보내기" : "백업 파일 내려받기"}
           </Button>
           <Button
             disabled={current.events === 0}
