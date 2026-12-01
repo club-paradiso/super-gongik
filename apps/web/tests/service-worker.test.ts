@@ -6,12 +6,18 @@
 // and the icons, so after a first visit the app's own code was not stored and
 // an offline cold start (with the browser's HTTP cache evicted) hung on the
 // loading screen. See scripts/release-gate-offline.cjs for the browser proof.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
 import {
   buildVersion,
+  isClientChunk,
+  listBuildAssets,
+  readServiceWorkerBuild,
   readServiceWorkerTemplate,
   renderServiceWorker,
 } from "@/pwa/build-assets";
@@ -572,5 +578,127 @@ describe("build version", () => {
     expect(() =>
       renderServiceWorker("", { version: 'x";alert(1)//', assets: [] }),
     ).toThrow(/unsafe version/);
+  });
+});
+
+// LIB-PWA-10: on Vercel the deployment adapter turns on
+// `supportsImmutableAssets`, and Turbopack writes the client bundle to
+// .next/static/immutable/{chunks,media}. The build-time check rejected that
+// layout ("the build has no client chunks"), so every Production deploy after
+// #116 failed while local and preview-less CI builds passed.
+describe("immutable asset layout (Vercel, LIB-PWA-10)", () => {
+  const IMMUTABLE_ASSETS = [
+    "/_next/static/immutable/chunks/app.js",
+    "/_next/static/immutable/chunks/framework.js",
+    "/_next/static/immutable/chunks/app.css",
+    "/_next/static/immutable/chunks/privacy.js",
+    "/_next/static/immutable/media/font.woff2",
+  ];
+  const HOME =
+    '<html><head><link rel="stylesheet" href="/_next/static/immutable/chunks/app.css">' +
+    '<script src="/_next/static/immutable/chunks/framework.js"></script></head><body>' +
+    '<script>self.__next_f.push([1,"I:[\\"static/immutable/chunks/app.js\\"]"])</script>' +
+    "APP</body></html>";
+  const PRIVACY =
+    '<html><script src="/_next/static/immutable/chunks/framework.js"></script>' +
+    '<script src="/_next/static/immutable/chunks/privacy.js"></script>PRIVACY</html>';
+  const network: Network = (url) => {
+    if (url.pathname === "/") return response(HOME);
+    if (url.pathname === "/privacy") return response(PRIVACY);
+    if (
+      IMMUTABLE_ASSETS.includes(url.pathname) ||
+      EXTRAS.includes(url.pathname)
+    ) {
+      return response(`body of ${url.pathname}`);
+    }
+    return response("not found", 404);
+  };
+
+  it("precaches the immutable chunks the pages reference and serves them offline", async () => {
+    const worker = loadWorker({ assets: IMMUTABLE_ASSETS, network });
+    await worker.lifecycle("install");
+    const stored = [...worker.caches.stores.get("sg-precache-v1")!.keys()].map(
+      (url) => new URL(url).pathname,
+    );
+    for (const chunk of IMMUTABLE_ASSETS.filter((a) => !a.endsWith(".woff2"))) {
+      expect(stored).toContain(chunk);
+    }
+    await worker.lifecycle("activate");
+    worker.setOnline(false);
+    expect(
+      await textOf(worker.request("/_next/static/immutable/chunks/app.js")),
+    ).toBe("body of /_next/static/immutable/chunks/app.js");
+  });
+
+  it("warms immutable font files", async () => {
+    const worker = loadWorker({ assets: IMMUTABLE_ASSETS, network });
+    await worker.lifecycle("install");
+    expect(
+      await worker.message({
+        type: "SG_CACHE_URLS",
+        urls: [],
+        warmFonts: true,
+      }),
+    ).toEqual({ stored: 1 });
+  });
+});
+
+describe("build asset listing (LIB-PWA-10)", () => {
+  function fakeBuild(layout: "classic" | "immutable") {
+    const dist = mkdtempSync(join(tmpdir(), "sg-next-"));
+    const base = layout === "immutable" ? "static/immutable" : "static";
+    for (const file of [
+      `${base}/chunks/app.js`,
+      `${base}/chunks/app.js.map`,
+      `${base}/media/font.woff2`,
+      "static/build-abc/_buildManifest.js",
+    ]) {
+      mkdirSync(dirname(join(dist, file)), { recursive: true });
+      writeFileSync(join(dist, file), "x");
+    }
+    writeFileSync(join(dist, "BUILD_ID"), "build-abc\n");
+    return dist;
+  }
+
+  it.each(["classic", "immutable"] as const)(
+    "accepts the %s layout and lists its files under /_next/static",
+    (layout) => {
+      const dist = fakeBuild(layout);
+      try {
+        const build = readServiceWorkerBuild(dist);
+        const prefix =
+          layout === "immutable" ? "/_next/static/immutable" : "/_next/static";
+        expect(build.assets).toEqual(
+          [
+            "/_next/static/build-abc/_buildManifest.js",
+            `${prefix}/chunks/app.js`,
+            `${prefix}/media/font.woff2`,
+          ].sort(),
+        );
+        expect(build.version).toMatch(/^[0-9a-f]{16}$/);
+      } finally {
+        rmSync(dist, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("still refuses a build with no client chunks at all", () => {
+    const dist = mkdtempSync(join(tmpdir(), "sg-next-"));
+    try {
+      mkdirSync(join(dist, "static/media"), { recursive: true });
+      writeFileSync(join(dist, "static/media/font.woff2"), "x");
+      expect(() => listBuildAssets(join(dist, "static"))).toThrow(
+        /no client chunks/,
+      );
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
+  it("recognises client chunks in both layouts only", () => {
+    expect(isClientChunk("/_next/static/chunks/a.js")).toBe(true);
+    expect(isClientChunk("/_next/static/immutable/chunks/a.js")).toBe(true);
+    expect(isClientChunk("/_next/static/media/a.woff2")).toBe(false);
+    expect(isClientChunk("/_next/static/immutable/media/a.woff2")).toBe(false);
   });
 });

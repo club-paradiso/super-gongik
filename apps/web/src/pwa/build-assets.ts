@@ -11,6 +11,17 @@ import { join, relative, sep } from "node:path";
  */
 export type ServiceWorkerBuild = { version: string; assets: string[] };
 
+/**
+ * Client chunks live in `static/chunks/`, or in `static/immutable/chunks/`
+ * when the deployment adapter turns on `supportsImmutableAssets` (Vercel does
+ * for Turbopack builds). Both are served under the same path below /_next/.
+ */
+const CLIENT_CHUNK = /^\/_next\/static\/(?:immutable\/)?chunks\//;
+
+export function isClientChunk(asset: string): boolean {
+  return CLIENT_CHUNK.test(asset);
+}
+
 export function listBuildAssets(staticDir: string): string[] {
   if (!existsSync(staticDir)) {
     throw new Error(`service worker: ${staticDir} does not exist`);
@@ -29,8 +40,10 @@ export function listBuildAssets(staticDir: string): string[] {
   };
   walk(staticDir);
   assets.sort();
-  if (!assets.some((asset) => asset.startsWith("/_next/static/chunks/"))) {
-    throw new Error("service worker: the build has no client chunks");
+  if (!assets.some(isClientChunk)) {
+    throw new Error(
+      `service worker: the build has no client chunks under ${staticDir}`,
+    );
   }
   return assets;
 }
@@ -56,7 +69,7 @@ export function readServiceWorkerBuild(
   // The build id is the one directory under static/ that is not chunks/media.
   const buildIds = readdirSync(staticDir).filter(
     (name) =>
-      !["chunks", "media", "css"].includes(name) &&
+      !["chunks", "media", "css", "immutable"].includes(name) &&
       statSync(join(staticDir, name)).isDirectory(),
   );
   const buildIdFile = join(distDir, "BUILD_ID");

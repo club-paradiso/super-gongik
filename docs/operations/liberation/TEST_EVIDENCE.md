@@ -158,3 +158,11 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 **운영 배포**: `ca67284` Production 상태 `failure`(`dpl_3v4bYzA5ButDrqNvvydMZvvV5h1e`). 같은 커밋에서 `vercel build --prod`(vercel@latest, framework nextjs, Node 22) 를 `apps/web` 링크와 저장소 루트 링크(rootDirectory `apps/web`) 두 가지로 실행 → 둘 다 "Build completed successfully", `/sw.js` 정적 산출. Vercel 커넥터: 팀 조회 가능, 프로젝트 `prj_7Q2dtgdlCcZxFZG2KHfMUGnDv2lE`·배포는 404, 배포 목록 403.
 
 **운영 스모크 (읽기 전용)**: `/`·`/sw.js`·`/privacy`·`/manifest.webmanifest` 200. `/sw.js` 첫 줄 `const CACHE_NAME = "super-gongik-shell-v6";`(구 워커), CSP 헤더 없음, HSTS 있음 → 운영은 `1556715` 그대로.
+
+## E-18 운영 배포 실패 원인 확정과 수정 (LIB-PWA-10, 2026-12-01)
+
+**로그(소유자 제공, `dpl_469sxXDoeoL5dX3HhJcrq9gebT3d`)**: `Error occurred prerendering page "/sw.js"` → `Error: service worker: the build has no client chunks` (`src/pwa/build-assets.ts:33`) → `Command "pnpm run build" exited with code 1`. Vercel 빌드는 정적 페이지 생성에 워커 1개를 쓴다.
+
+**재현**: `__NEXT_TEST_MODE=1 IS_TURBOPACK_TEST=1 __NEXT_SUPPORTS_IMMUTABLE_ASSETS=1 NEXT_DEPLOYMENT_ID=… next build`(Next 16.4.6의 `finalizeConfig`가 어댑터 `modifyConfig`와 같은 설정을 켜는 테스트 경로) → 같은 오류·같은 줄. 청크는 `.next/static/immutable/chunks/`, URL은 `/_next/static/immutable/chunks/…`. 단순 `VERCEL=1`·배포 ID·CPU 1개 제한으로는 재현되지 않았다.
+
+**수정 후**: 같은 명령 빌드 성공, `/sw.js` 본문에 `/_next/static/immutable/chunks/` 28개. 그 빌드를 `next start` + `sw-version-proxy`로 띄워 `release-gate-offline.cjs` 실행: Chromium `offline-cold-start` PASS, `update` PASS(WebKit은 이 환경에 브라우저 없음, CI가 실행). 일반 배치: lint·format·typecheck 0, test 0(web 262 + 8 skip, 신규 6), build 0, `build:ios` 드리프트 0. 신규 테스트 6개 중 4개는 수정 전 코드에서 실패.

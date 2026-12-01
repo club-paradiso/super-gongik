@@ -11,7 +11,9 @@
 - **확인**: main 최신 커밋 실행의 잡들이 `in_progress`로 바뀜.
 - **안 하면**: main 검증이 수 시간 지연. 이후 PR의 macOS 잡도 그 뒤로 밀림. (경로 게이트 도입 후에는 웹 전용 PR이 macOS 잡을 새로 만들지 않는다.)
 
-## OWNER-06 · 운영 배포 실패 원인 확인 (최우선)
+## OWNER-06 · 운영 배포 실패 원인 확인 — 해결(로그 수령, LIB-PWA-10)
+
+- **결과 (2026-12-01)**: 소유자가 준 Build Logs로 원인 확정: `/sw.js` 프리렌더 중 `service worker: the build has no client chunks`. Vercel 어댑터의 immutable 자산 배치 때문(LIB-PWA-10). 수정 PR 병합 후 Production 배포·스모크로 닫는다. 아래는 당시 기록.
 
 - **상황**: #116 병합 커밋 `9e9b6b4`의 Vercel Production 배포가 실패했다(GitHub 배포 상태 `failure`, 18:36:02 pending → 18:36:36 failure, 배포 ID `dpl_cmSQKYfM1C1TZ6eJrq5H5ZZaDX6P`). 운영은 이전 배포(`1556715`)를 계속 제공한다(기록 영향 없음). 이 작업 환경은 로그를 볼 수 없다: Vercel 커넥터는 이 팀 프로젝트를 찾지 못하고(404), 환경의 `VERCEL_TOKEN`은 무효(`invalidToken: true`)다.
 - **재현 시도**: 같은 커밋에서 `next build`(VERCEL=1 등)와 Vercel 빌더 자체(`vercel build --prod`, 배포 없음)를 로컬로 돌렸고 둘 다 성공했다. `/sw.js` 프리렌더·헤더 라우트도 정상 산출. 즉 코드만으로는 재현되지 않는다. 운영 환경변수 또는 Vercel 쪽 조건(플랜 한도 등)일 수 있다.
