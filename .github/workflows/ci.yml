@@ -88,6 +88,24 @@ jobs:
         run: pnpm test
       - name: Build web app
         run: pnpm build
+      - name: Build web app in Vercel's immutable-asset layout (LIB-PWA-10)
+        # Vercel's deployment adapter turns on supportsImmutableAssets, which
+        # moves client chunks to .next/static/immutable/. A build-time check
+        # that only knew static/chunks/ broke every Production deploy after
+        # #116 while this job stayed green. Next.js reads these variables only
+        # in its own test mode, so the step also fails if the layout did not
+        # actually switch (a renamed switch would otherwise pass silently).
+        working-directory: apps/web
+        env:
+          __NEXT_TEST_MODE: "1"
+          IS_TURBOPACK_TEST: "1"
+          __NEXT_SUPPORTS_IMMUTABLE_ASSETS: "1"
+          NEXT_DEPLOYMENT_ID: ci-immutable-check
+        run: |
+          rm -rf .next
+          pnpm exec next build
+          test -d .next/static/immutable/chunks || { echo "immutable layout was not produced; update this step"; exit 1; }
+          grep -q '/_next/static/immutable/chunks/' .next/server/app/sw.js.body
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

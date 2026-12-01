@@ -166,3 +166,11 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 **재현**: `__NEXT_TEST_MODE=1 IS_TURBOPACK_TEST=1 __NEXT_SUPPORTS_IMMUTABLE_ASSETS=1 NEXT_DEPLOYMENT_ID=… next build`(Next 16.4.6의 `finalizeConfig`가 어댑터 `modifyConfig`와 같은 설정을 켜는 테스트 경로) → 같은 오류·같은 줄. 청크는 `.next/static/immutable/chunks/`, URL은 `/_next/static/immutable/chunks/…`. 단순 `VERCEL=1`·배포 ID·CPU 1개 제한으로는 재현되지 않았다.
 
 **수정 후**: 같은 명령 빌드 성공, `/sw.js` 본문에 `/_next/static/immutable/chunks/` 28개. 그 빌드를 `next start` + `sw-version-proxy`로 띄워 `release-gate-offline.cjs` 실행: Chromium `offline-cold-start` PASS, `update` PASS(WebKit은 이 환경에 브라우저 없음, CI가 실행). 일반 배치: lint·format·typecheck 0, test 0(web 262 + 8 skip, 신규 6), build 0, `build:ios` 드리프트 0. 신규 테스트 6개 중 4개는 수정 전 코드에서 실패.
+
+## E-19 운영 배포 성공과 운영 확인 (2026-12-01)
+
+#120 CI(Verify, Database, WebKit mobile) success, iOS 잡은 경로 게이트로 생략. merge `c153136` → GitHub 배포 상태 Production `success`.
+
+읽기 전용 스모크(`https://super-gongik.vercel.app`): `/`, `/privacy`, `/manifest.webmanifest`, `/sw.js`, `/icon-maskable-512.png` 200. `/sw.js` 첫 줄 `const VERSION = "c4056a10e6a71af8";`, 자산 목록은 `/_next/static/immutable/chunks/…`(청크 200). 응답 헤더에 CSP·Permissions-Policy·COOP 있음. 홈 HTML이 참조하는 정적 파일 30개 모두 `immutable/` 경로.
+
+실제 Chromium(390×844)으로 운영 접속: 온보딩 표시, 서비스워커 활성 `SG_STATUS = {version: "c4056a10e6a71af8", ready: true, assets: 23, fallbacks: []}`, CSP 위반 0, 페이지 오류 0. 실기기(iPhone·Android) 확인은 여전히 OWNER-02.
