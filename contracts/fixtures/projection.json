@@ -1122,9 +1122,9 @@
               "upcomingCredits": "28일",
               "corrections": "0일",
               "used": "0일",
-              "scheduled": "2일 4시간",
+              "scheduled": "2.5일",
               "available": "0일",
-              "remainingAfterScheduled": "-2일 4시간"
+              "remainingAfterScheduled": "-2.5일"
             },
             "entries": [
               {
@@ -1136,11 +1136,11 @@
                 "running": "-2일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "-2일 4시간"
+                "delta": "-0.5일",
+                "running": "-2.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "-3일"
               }
             ],
@@ -2235,8 +2235,8 @@
             },
             "leave": {
               "kind": "READY",
-              "remaining": "12일 4시간",
-              "caption": "사용 2일 4시간",
+              "remaining": "12.5일",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -2324,10 +2324,10 @@
               "granted": "15일",
               "upcomingCredits": "13일",
               "corrections": "0일",
-              "used": "2일 4시간",
+              "used": "2.5일",
               "scheduled": "0일",
-              "available": "12일 4시간",
-              "remainingAfterScheduled": "12일 4시간"
+              "available": "12.5일",
+              "remainingAfterScheduled": "12.5일"
             },
             "entries": [
               {
@@ -2343,11 +2343,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               }
             ],
@@ -3396,7 +3396,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "12일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -3426,8 +3426,8 @@
             "balance": {
               "granted": "15일",
               "upcomingCredits": "13일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "12일",
               "remainingAfterScheduled": "12일"
@@ -3446,11 +3446,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               }
             ],
@@ -4420,7 +4420,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "25일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -4450,8 +4450,8 @@
             "balance": {
               "granted": "28일",
               "upcomingCredits": "0일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "25일",
               "remainingAfterScheduled": "25일"
@@ -4470,11 +4470,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               },
               {
@@ -5442,7 +5442,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "25일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -5470,8 +5470,8 @@
             "balance": {
               "granted": "28일",
               "upcomingCredits": "0일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "25일",
               "remainingAfterScheduled": "25일"
@@ -5490,11 +5490,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               },
               {
@@ -6462,7 +6462,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "25일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -6490,8 +6490,8 @@
             "balance": {
               "granted": "28일",
               "upcomingCredits": "0일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "25일",
               "remainingAfterScheduled": "25일"
@@ -6510,11 +6510,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               },
               {
@@ -7729,11 +7729,11 @@
                 "running": "13일 7시간 15분"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "13일 3시간 15분"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일 7시간 15분"
               },
               {
@@ -9115,7 +9115,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "12일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -9165,8 +9165,8 @@
             "balance": {
               "granted": "15일",
               "upcomingCredits": "13일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "12일",
               "remainingAfterScheduled": "12일"
@@ -9185,11 +9185,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               }
             ],
@@ -10543,7 +10543,7 @@
             "leave": {
               "kind": "READY",
               "remaining": "12일",
-              "caption": "사용 2일 4시간",
+              "caption": "사용 2.5일",
               "attendance": null
             },
             "pay": {
@@ -10587,8 +10587,8 @@
             "balance": {
               "granted": "15일",
               "upcomingCredits": "13일",
-              "corrections": "-0일 4시간",
-              "used": "2일 4시간",
+              "corrections": "-0.5일",
+              "used": "2.5일",
               "scheduled": "0일",
               "available": "12일",
               "remainingAfterScheduled": "12일"
@@ -10607,11 +10607,11 @@
                 "running": "13일"
               },
               {
-                "delta": "-0일 4시간",
-                "running": "12일 4시간"
+                "delta": "-0.5일",
+                "running": "12.5일"
               },
               {
-                "delta": "-0일 4시간",
+                "delta": "-0.5일",
                 "running": "12일"
               }
             ],

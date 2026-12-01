@@ -318,6 +318,6 @@ describe("event-derived annual leave ledger", () => {
     expect(remainder.balance.used).toEqual({ halfDays: 0, minutes: 240 });
     expect(
       formatLeaveQuantity(remainder.balance.remainingAfterScheduled, 480),
-    ).toBe("14일 4시간");
+    ).toBe("14.5일");
   });
 });

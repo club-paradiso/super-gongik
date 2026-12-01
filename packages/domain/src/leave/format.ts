@@ -28,6 +28,9 @@ export function formatLeaveQuantity(
     const absolute = Math.abs(doubled);
     const days = Math.floor(absolute / (2 * workdayMinutes));
     const remainder = Math.floor((absolute - days * 2 * workdayMinutes) / 2);
+    // Exactly half a workday reads as ".5일" (13.5일, not 13일 4시간), the
+    // same way half-day amounts read everywhere else.
+    if (remainder * 2 === workdayMinutes) return `${sign}${days}.5일`;
     const parts = [`${days}일`];
     if (remainder) parts.push(formatMinutes(remainder));
     return sign + parts.join(" ");

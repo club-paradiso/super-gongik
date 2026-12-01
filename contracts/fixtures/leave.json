@@ -2755,7 +2755,7 @@
       ],
       "expected": {
         "ok": true,
-        "value": "0일 4시간"
+        "value": "0.5일"
       }
     },
     {
