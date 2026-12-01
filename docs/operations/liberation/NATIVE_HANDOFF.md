@@ -22,7 +22,7 @@
 1. main CI의 iOS 잡 전체 통과 확인(02-B 통합본 포함, 아직 미검증).
 2. 실기기 데이터 무결성: 저장소 실패 표시(02B-09), Keychain 세션(02B-10a), 설치 ID(02B-02b) 실기기 확인.
 3. PWA 베타에서 확정된 제품 결정(문구, 업데이트 UX, 설치 안내 → 네이티브엔 해당 없음)을 화면에 반영할지 결정.
-4. 아키텍처 부채 LIB-ARCH-01: `packages/native-core`가 `apps/web/src/lib/*` 13개 모듈을 직접 가져온다. 공용 프로젝션(home-model, money-model, projections 등)을 `packages/`의 공용 패키지로 옮기면 웹 UI 변경이 네이티브 번들을 흔드는 일이 줄어든다. 이번 작업에선 경로 게이트가 `sg-core.js` 변화로 영향을 감지하므로 위험은 통제되지만, 구조 개선은 별도 PR로 하는 편이 안전하다(번들·픽스처 전체 재검증 필요).
+4. ~~아키텍처 부채 LIB-ARCH-01~~ 해결: 공용 프로젝션 13개 모듈이 `packages/app-model`로 이동했다. native-core는 더 이상 `apps/web`을 가져오지 않고, `packages/native-core/tests/boundaries.test.ts`가 역방향 의존 재발을 막는다(E-20).
 5. 서명 전제: Apple Developer 멤버십(유료, 소유자 결정), Team ID, App Group·Sign in with Apple 프로비저닝.
 6. 제출 전 차단 요소: `docs/ios/RELEASE.md` "Before any submission" 목록, 개인정보 안내 확정(OWNER-03), 클라우드 #29.
 

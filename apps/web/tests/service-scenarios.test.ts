@@ -7,8 +7,8 @@ import {
   type UserData,
 } from "@super-gongik/domain";
 
-import { buildHomeModel } from "../src/lib/home-model";
-import { buildAppProjection } from "../src/lib/projections";
+import { buildHomeModel } from "@super-gongik/app-model/home-model";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 import { SCENARIO_TODAY, buildScenarios } from "./fixtures/service-scenarios";
 
 function expectedHero(data: UserData) {

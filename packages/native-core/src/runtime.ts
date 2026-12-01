@@ -25,7 +25,7 @@ import {
   parseErrorTitle,
   restoreErrorTitle,
   restoreGate,
-} from "@/lib/restore-copy";
+} from "@super-gongik/app-model/restore-copy";
 
 import {
   DAY_KIND_LABELS,
@@ -33,7 +33,7 @@ import {
   attendanceMonthInput,
   evaluateMoneyMonth,
   type AttendanceDraft,
-} from "@/lib/money-model";
+} from "@super-gongik/app-model/money-model";
 import {
   buildImportPreview,
   createImportBatchDescriptor,
@@ -52,12 +52,12 @@ import {
   describeImportSummary,
   rowStatuses,
   type EventOverride,
-} from "@/lib/import-model";
+} from "@super-gongik/app-model/import-model";
 import {
   tabularFromPositionedPdfText,
   type PositionedPdfText,
-} from "@/lib/pdf-table";
-import { buildLedgerForProfile } from "@/lib/projections";
+} from "@super-gongik/app-model/pdf-table";
+import { buildLedgerForProfile } from "@super-gongik/app-model/projections";
 
 import {
   AUTH_ERROR_COPY,
@@ -66,7 +66,7 @@ import {
   describePreview,
   formatTime,
   syncLabel,
-} from "@/lib/sync-copy";
+} from "@super-gongik/app-model/sync-copy";
 
 import { createNativeCloud, type NativeCloud } from "./cloud";
 import { createNativeStorage, host } from "./host";

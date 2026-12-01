@@ -14,12 +14,12 @@ export interface ParsedImportFile {
   fileSha256: string;
 }
 
-export type { PositionedPdfText } from "./pdf-table";
-export { tabularFromPositionedPdfText } from "./pdf-table";
+export type { PositionedPdfText } from "@super-gongik/app-model/pdf-table";
+export { tabularFromPositionedPdfText } from "@super-gongik/app-model/pdf-table";
 import {
   tabularFromPositionedPdfText,
   type PositionedPdfText,
-} from "./pdf-table";
+} from "@super-gongik/app-model/pdf-table";
 
 export interface OcrProgress {
   page: number;

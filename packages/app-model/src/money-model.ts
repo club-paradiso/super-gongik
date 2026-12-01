@@ -14,7 +14,7 @@ import {
   type ServiceDay,
 } from "@super-gongik/rules";
 
-import { evaluateCompensation } from "@/lib/projections";
+import { evaluateCompensation } from "./projections";
 
 /**
  * The money screen's month evaluation, kept free of React so the native

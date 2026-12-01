@@ -27,6 +27,11 @@ super-gongik/
                             remote validation, scheduler, reference server
   packages/rules/           effective-dated bundles, leave credits, compensation
   packages/importer/        CSV/TSV parsing, mapping, normalization → drafts
+  packages/app-model/       framework-free view models and copy shared by the
+                            web app and the native bundle (home, money,
+                            projections, import model, event form, sync
+                            controller). Never imports apps/web (LIB-ARCH-01)
+  packages/native-core/     JSON facade bundled into sg-core.js for iOS
   supabase/                 migrations (tables, RLS, RPCs) and SQL tests
   docs/                     product, architecture, rule audits, ADRs
 ```

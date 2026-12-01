@@ -41,7 +41,7 @@ import {
   attendanceEditorDays,
   attendanceMonthInput,
   evaluateMoneyMonth,
-} from "@/lib/money-model";
+} from "@super-gongik/app-model/money-model";
 
 // Same "1,200,000원" form as the home stat card, so one amount reads the
 // same on every screen. Display only: amounts arrive already rounded.

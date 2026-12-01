@@ -34,17 +34,17 @@ done.
 
 ## Verified facts the page relies on (re-check if code changes)
 
-| Statement                                                          | Where it comes from                                                                                                                |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Guest data stays on the device; no request                         | `apps/web/src/lib/sync/cloud-controller.ts` `start()`; `cloud-controller.test.ts` ("guest mode loads no SDK and makes no request") |
-| File import is parsed on the device                                | `apps/web/src/lib/file-import-adapters.ts`                                                                                         |
-| OCR downloads its program and language data from cdn.jsdelivr.net  | tesseract.js 7 defaults; `file-import-adapters.ts:501-511` (SG-SEC-03; self-hosting is a 02-B item)                                |
-| Kakao scope `profile_nickname profile_image`                       | `apps/web/src/lib/sync/social-auth.ts`, iOS `SupabaseAuth.swift`                                                                   |
-| Synced data = all records incl. 병가 and notes; backups, newest 10 | `supabase/migrations/20260924000000_cloud_sync.sql`                                                                                |
-| Supabase region ap-northeast-2                                     | hosted project metadata (read-only check, 2026-11-30)                                                                              |
-| Not end-to-end encrypted                                           | `docs/CLOUD_SYNC.md` §10                                                                                                           |
-| No analytics, ad or tracking SDK                                   | dependency scan (Directive 01); iOS manifests `NSPrivacyTracking = false`                                                          |
-| Three deletion paths                                               | 기기 데이터 초기화 (profile tab), 클라우드 데이터 삭제, 계정 삭제 (web since 02A-03, iOS)                                          |
+| Statement                                                          | Where it comes from                                                                                                                      |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Guest data stays on the device; no request                         | `packages/app-model/src/sync/cloud-controller.ts` `start()`; `cloud-controller.test.ts` ("guest mode loads no SDK and makes no request") |
+| File import is parsed on the device                                | `apps/web/src/lib/file-import-adapters.ts`                                                                                               |
+| OCR downloads its program and language data from cdn.jsdelivr.net  | tesseract.js 7 defaults; `file-import-adapters.ts:501-511` (SG-SEC-03; self-hosting is a 02-B item)                                      |
+| Kakao scope `profile_nickname profile_image`                       | `apps/web/src/lib/sync/social-auth.ts`, iOS `SupabaseAuth.swift`                                                                         |
+| Synced data = all records incl. 병가 and notes; backups, newest 10 | `supabase/migrations/20260924000000_cloud_sync.sql`                                                                                      |
+| Supabase region ap-northeast-2                                     | hosted project metadata (read-only check, 2026-11-30)                                                                                    |
+| Not end-to-end encrypted                                           | `docs/CLOUD_SYNC.md` §10                                                                                                                 |
+| No analytics, ad or tracking SDK                                   | dependency scan (Directive 01); iOS manifests `NSPrivacyTracking = false`                                                                |
+| Three deletion paths                                               | 기기 데이터 초기화 (profile tab), 클라우드 데이터 삭제, 계정 삭제 (web since 02A-03, iOS)                                                |
 
 ## Web account deletion: deployment step (owner)
 

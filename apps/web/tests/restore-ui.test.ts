@@ -19,7 +19,7 @@ import {
   describeCounts,
   parseErrorTitle,
   restoreGate,
-} from "../src/lib/restore-copy";
+} from "@super-gongik/app-model/restore-copy";
 
 const NOW = "2026-09-24T00:00:00.000Z";
 

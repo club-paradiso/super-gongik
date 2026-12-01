@@ -40,7 +40,7 @@ import { useTheme } from "@/hooks/use-theme";
 import {
   RESIDENCE_REGIONS,
   regionalFareSuggestion,
-} from "@/lib/regional-transit-fares";
+} from "@super-gongik/app-model/regional-transit-fares";
 import { APP_THEMES } from "@/lib/theme";
 import { useUnsavedEdits } from "@/lib/unsaved-edits";
 

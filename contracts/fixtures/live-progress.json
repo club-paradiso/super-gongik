@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "suite": "live-progress",
-  "description": "Second-level progress (apps/web/src/lib/live-service-progress.ts), continuous completion and the floored home percentage.",
+  "description": "Second-level progress (packages/app-model/src/live-service-progress.ts), continuous completion and the floored home percentage.",
   "engines": [
     "jsc",
     "swift"

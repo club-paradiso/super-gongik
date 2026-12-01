@@ -15,6 +15,7 @@
     "fixtures": "UPDATE_FIXTURES=1 vitest run tests/conformance.test.ts"
   },
   "dependencies": {
+    "@super-gongik/app-model": "workspace:*",
     "@super-gongik/domain": "workspace:*",
     "@super-gongik/importer": "workspace:*",
     "@super-gongik/rules": "workspace:*",

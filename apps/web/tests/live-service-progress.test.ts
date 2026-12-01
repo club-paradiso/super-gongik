@@ -4,7 +4,7 @@ import {
   calculateLiveServiceProgress,
   formatLiveCompletionPercentage,
   formatLiveCountdown,
-} from "@/lib/live-service-progress";
+} from "@super-gongik/app-model/live-service-progress";
 
 const profile = {
   callUpDate: "2026-01-01",

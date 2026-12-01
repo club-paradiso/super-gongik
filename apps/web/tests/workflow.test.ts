@@ -27,7 +27,7 @@ import {
   parseDelimitedText,
 } from "@super-gongik/importer";
 
-import { buildAppProjection } from "../src/lib/projections";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 
 function newStore(storage = createMemoryStorage()) {
   let id = 0;

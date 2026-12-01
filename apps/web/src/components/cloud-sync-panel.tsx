@@ -14,7 +14,7 @@ import type {
 
 import { Button } from "@/components/ui/button";
 import { useCloud } from "@/hooks/use-cloud";
-import { isAccountChanged } from "@/lib/sync/cloud-controller";
+import { isAccountChanged } from "@super-gongik/app-model/sync/cloud-controller";
 import {
   enabledSocialOptions,
   readSignInFlags,
@@ -26,7 +26,7 @@ import {
   COLLECTION_LABELS,
   CONFLICT_TYPE_COPY,
   describeVersion,
-} from "@/lib/restore-copy";
+} from "@super-gongik/app-model/restore-copy";
 import {
   AUTH_ERROR_COPY,
   backupQuotaMessage,
@@ -39,7 +39,7 @@ import {
   SYNC_QUOTA_NOTICE,
   SYNC_RESTRICTED_NOTICE,
   syncLabel,
-} from "@/lib/sync-copy";
+} from "@super-gongik/app-model/sync-copy";
 
 export function SyncStatusChip({
   onOpen,

@@ -7,8 +7,8 @@ import {
   floorPercent,
   formatDdayNumber,
   relativeDays,
-} from "../src/lib/home-model";
-import { buildAppProjection } from "../src/lib/projections";
+} from "@super-gongik/app-model/home-model";
+import { buildAppProjection } from "@super-gongik/app-model/projections";
 import {
   SCENARIO_TODAY,
   buildScenarios,

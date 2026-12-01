@@ -28,7 +28,7 @@ import {
   type CloudActivation,
   type CloudAuth,
   type CloudSession,
-} from "../src/lib/sync/cloud-controller";
+} from "@super-gongik/app-model/sync/cloud-controller";
 import { readCloudActivation } from "../src/lib/sync/cloud-config";
 
 function seed(profileId: string): UserData {

@@ -11351,7 +11351,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/restore-copy.ts
+//#region ../app-model/src/restore-copy.ts
 	const COLLECTION_LABELS = {
 		profile: "복무 프로필",
 		events: "복무 기록",
@@ -18932,7 +18932,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/projections.ts
+//#region ../app-model/src/projections.ts
 /**
 	* Thin application glue: combine domain records with rule-supplied inputs.
 	* No policy lives here; every number comes from `@super-gongik/domain` or
@@ -18992,7 +18992,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/money-model.ts
+//#region ../app-model/src/money-model.ts
 /**
 	* The money screen's month evaluation, kept free of React so the native
 	* client shows the same figures. The selected month is evaluated on today
@@ -20152,7 +20152,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/import-model.ts
+//#region ../app-model/src/import-model.ts
 /**
 	* The import panel's decisions, kept free of React so the native client
 	* imports exactly the same way: each row's status against current records,
@@ -20269,7 +20269,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/pdf-table.ts
+//#region ../app-model/src/pdf-table.ts
 	function groupPdfRows(items) {
 		const rows = [];
 		const sorted = [...items].sort((a, b) => a.page - b.page || b.y - a.y || a.x - b.x);
@@ -20427,7 +20427,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/sync-copy.ts
+//#region ../app-model/src/sync-copy.ts
 /** One short label for the header chip and the settings panel. */
 	function syncLabel(state) {
 		if (state.restricted && state.phase === "SIGNED_IN") return {
@@ -20649,7 +20649,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	};
 
 //#endregion
-//#region ../../apps/web/src/lib/sync/cloud-controller.ts
+//#region ../app-model/src/sync/cloud-controller.ts
 	const ACCOUNT_CHANGED = { kind: "ACCOUNT_CHANGED" };
 	var CloudAuthError = class extends Error {
 		constructor(kind) {
@@ -21017,7 +21017,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/sync/supabase-transport.ts
+//#region ../app-model/src/sync/supabase-transport.ts
 /**
 	* `SyncTransport` over the Supabase RPCs in
 	* `supabase/migrations/*_cloud_sync.sql`. The account is always the session's
@@ -21505,7 +21505,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/home-model.ts
+//#region ../app-model/src/home-model.ts
 /** D-30 and under reads as the last stretch. */
 	const FINAL_STRETCH_DAYS = 30;
 	const WEEKDAYS = [
@@ -21777,7 +21777,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/event-display.ts
+//#region ../app-model/src/event-display.ts
 	const EVENT_CATEGORY = {
 		ANNUAL_LEAVE: "leave",
 		OFFICIAL_LEAVE: "leave",
@@ -21938,7 +21938,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/live-service-progress.ts
+//#region ../app-model/src/live-service-progress.ts
 	const SEOUL_OFFSET = "+09:00";
 	function startOfSeoulDate(date) {
 		return (/* @__PURE__ */ new Date(`${date}T00:00:00${SEOUL_OFFSET}`)).getTime();
@@ -21972,7 +21972,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/event-form.ts
+//#region ../app-model/src/event-form.ts
 /**
 	* The event editor's form model, kept free of React so the native client can
 	* run the same rules: how a form becomes a draft (including the automatic
@@ -22163,7 +22163,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
-//#region ../../apps/web/src/lib/regional-transit-fares.ts
+//#region ../app-model/src/regional-transit-fares.ts
 	const RESIDENCE_REGIONS = [
 		"서울특별시",
 		"부산광역시",

@@ -27,7 +27,7 @@ import { createPostgrestClient } from "../../../packages/native-core/src/postgre
 import {
   categorize,
   createSupabaseTransport,
-} from "../src/lib/sync/supabase-transport";
+} from "@super-gongik/app-model/sync/supabase-transport";
 
 /**
  * End-to-end against a real PostgREST + PostgreSQL with the migrations and

@@ -6,7 +6,11 @@ import { securityHeaders } from "./src/security-headers";
 const env = validateEnvironment(process.env);
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@super-gongik/domain", "@super-gongik/rules"],
+  transpilePackages: [
+    "@super-gongik/app-model",
+    "@super-gongik/domain",
+    "@super-gongik/rules",
+  ],
   async headers() {
     return [
       {

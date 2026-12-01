@@ -171,7 +171,7 @@ public struct EventDisplay: Decodable, Sendable, Equatable {
     public let timing: String
 }
 
-/// `HomeModel` from `apps/web/src/lib/home-model.ts`.
+/// `HomeModel` from `packages/app-model/src/home-model.ts`.
 public struct HomeModel: Decodable, Sendable {
     public struct Milestone: Decodable, Sendable, Equatable {
         public let label: String

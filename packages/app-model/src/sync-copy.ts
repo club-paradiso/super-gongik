@@ -8,7 +8,7 @@ import {
   type UserData,
 } from "@super-gongik/domain";
 
-import type { AuthErrorKind, CloudState } from "@/lib/sync/cloud-controller";
+import type { AuthErrorKind, CloudState } from "./sync/cloud-controller";
 
 export type SyncTone = "neutral" | "ok" | "busy" | "attention";
 

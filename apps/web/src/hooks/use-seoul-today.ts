@@ -14,7 +14,7 @@ import {
 import {
   calculateLiveServiceProgress,
   type LiveServiceProgress,
-} from "@/lib/live-service-progress";
+} from "@super-gongik/app-model/live-service-progress";
 
 /** Milliseconds from `now` until the next 00:00 in Asia/Seoul. */
 export function msUntilNextSeoulMidnight(now: number): number {

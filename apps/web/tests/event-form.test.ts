@@ -12,13 +12,13 @@ import {
   describeDayCount,
   initialState,
   withDayCountConfirmation,
-} from "@/lib/event-form";
+} from "@super-gongik/app-model/event-form";
 import {
   attendanceEditorDays,
   attendanceMonthInput,
   evaluateMoneyMonth,
   moneyAsOfDate,
-} from "@/lib/money-model";
+} from "@super-gongik/app-model/money-model";
 
 // The editor and money-screen rules moved out of React components so the
 // native client runs the same code. These pin the behaviour that moved.

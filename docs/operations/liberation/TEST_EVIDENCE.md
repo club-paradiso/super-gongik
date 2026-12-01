@@ -174,3 +174,13 @@ LIB-PWA-09 확인: Chromium 첫 방문에서 워커 장악 전 받은 파일 + �
 읽기 전용 스모크(`https://super-gongik.vercel.app`): `/`, `/privacy`, `/manifest.webmanifest`, `/sw.js`, `/icon-maskable-512.png` 200. `/sw.js` 첫 줄 `const VERSION = "c4056a10e6a71af8";`, 자산 목록은 `/_next/static/immutable/chunks/…`(청크 200). 응답 헤더에 CSP·Permissions-Policy·COOP 있음. 홈 HTML이 참조하는 정적 파일 30개 모두 `immutable/` 경로.
 
 실제 Chromium(390×844)으로 운영 접속: 온보딩 표시, 서비스워커 활성 `SG_STATUS = {version: "c4056a10e6a71af8", ready: true, assets: 23, fallbacks: []}`, CSP 위반 0, 페이지 오류 0. 실기기(iPhone·Android) 확인은 여전히 OWNER-02.
+
+## E-20 LIB-ARCH-01 공용 모델 패키지 분리 (2026-12-01)
+
+**범위**: native-core가 `@/` 별칭으로 가져오던 `apps/web/src/lib`의 13개 모듈(이들끼리만 서로 참조, 다른 웹 모듈 의존 없음)을 `git mv`로 `packages/app-model/src`에 옮겼다. 웹·native-core의 import 46곳을 `@super-gongik/app-model/<모듈>`로 바꾸고 native-core의 `@` 별칭(tsconfig paths, vitest, rolldown)을 제거했다. 로직 변경 없음.
+
+**번들 동일성**: `build:ios` 재생성 후 `sg-core.js`에서 `//#region` 경로 주석을 뺀 코드 차이 **0줄**. 처음엔 1줄(`kind;` 클래스 필드)이 생겼는데, 원인은 모듈이 웹 tsconfig(ES2017)에서 기본 tsconfig(ES2022)로 옮겨져 `useDefineForClassFields` 기본값이 바뀐 것. 패키지 tsconfig에 `useDefineForClassFields: false`를 두어 이전 컴파일 의미를 유지했다. 계약 픽스처 재생성: `live-progress.json`의 설명 문자열(경로) 1줄만 변경.
+
+**검사**: lint·format·typecheck·test·build 0. domain 343, importer 119, rules 185, native-core 57(경계 테스트 2개 추가), web 262 통과 + 8 skip. 경계 테스트는 `@/lib/home-model` import를 심으면 실패함을 확인. Chromium 로컬 게이트: 접근성 위반 0, CSP 위반 0, 오프라인 콜드 스타트·업데이트 PASS. Swift·시뮬레이터 검증은 CI iOS 잡(`sg-core.js` 변경으로 실행됨).
+
+**부수 변화**: `pnpm install`이 eslint 플러그인 경로의 중복 zod 4.5.4를 4.6.7로 합쳤다(개발 도구 경로, 앱 번들 영향 없음).

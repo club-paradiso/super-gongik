@@ -5,19 +5,23 @@ import * as rules from "@super-gongik/rules";
 import { buildNativeProjection } from "./projection";
 
 // Pure web presentation helpers the native client reuses (no React/DOM).
-import { floorPercent, formatDdayNumber, relativeDays } from "@/lib/home-model";
+import {
+  floorPercent,
+  formatDdayNumber,
+  relativeDays,
+} from "@super-gongik/app-model/home-model";
 import {
   calculateLiveServiceProgress,
   formatLiveCompletionPercentage,
   formatLiveCountdown,
-} from "@/lib/live-service-progress";
+} from "@super-gongik/app-model/live-service-progress";
 import {
   CATEGORY_LABELS,
   EVENT_CATEGORY,
   EVENT_TYPE_GROUPS,
   describeTiming,
   eventLabel,
-} from "@/lib/event-display";
+} from "@super-gongik/app-model/event-display";
 import {
   applyFormPatch,
   buildDraft,
@@ -26,13 +30,13 @@ import {
   timingFromForm,
   withDayCountConfirmation,
   type FormState,
-} from "@/lib/event-form";
-import { evaluateMoneyMonth } from "@/lib/money-model";
+} from "@super-gongik/app-model/event-form";
+import { evaluateMoneyMonth } from "@super-gongik/app-model/money-model";
 import {
   RESIDENCE_REGIONS,
   regionalFareSuggestion,
-} from "@/lib/regional-transit-fares";
-import { buildLedgerForProfile } from "@/lib/projections";
+} from "@super-gongik/app-model/regional-transit-fares";
+import { buildLedgerForProfile } from "@super-gongik/app-model/projections";
 
 /**
  * Pure functions reachable from Swift by name, used by screens for

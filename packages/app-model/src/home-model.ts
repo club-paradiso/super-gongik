@@ -22,7 +22,7 @@ import {
   type PayBandSchedule,
 } from "@super-gongik/rules";
 
-import type { AppProjection } from "@/lib/projections";
+import type { AppProjection } from "./projections";
 
 /**
  * Presentation model for the home screen. Pure: every value is derived from

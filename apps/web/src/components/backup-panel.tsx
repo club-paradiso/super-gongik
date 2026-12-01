@@ -40,7 +40,7 @@ import {
   restoreErrorTitle,
   restoreGate,
   totalOf,
-} from "@/lib/restore-copy";
+} from "@super-gongik/app-model/restore-copy";
 
 function stamp(date: Date) {
   return date.toISOString().slice(0, 10).replaceAll("-", "");

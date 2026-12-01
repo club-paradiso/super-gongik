@@ -12,7 +12,7 @@ import {
   defaultAcceptedRows,
   describeImportSummary,
   rowStatuses,
-} from "@/lib/import-model";
+} from "@super-gongik/app-model/import-model";
 
 // The import panel's rules moved out of the component so the native client
 // imports the same way. These pin the behaviour that moved.
