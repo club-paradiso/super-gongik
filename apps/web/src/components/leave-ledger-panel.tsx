@@ -11,6 +11,7 @@ import {
   ListChecks,
   Scale,
   SlidersHorizontal,
+  Stethoscope,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
@@ -31,6 +32,11 @@ import {
   type UserData,
   type UserDataStore,
 } from "@super-gongik/domain";
+
+import {
+  evaluateSickLeaveEffects,
+  type DayInterval,
+} from "@super-gongik/rules";
 
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -357,6 +363,8 @@ export function LeaveLedgerPanel({
           />
         </section>
 
+        <SickLeaveEffectsCard data={data} profile={profile} today={today} />
+
         {otherTypes.length ||
         attendance.OUTING ||
         attendance.LATE_ARRIVAL ||
@@ -650,5 +658,77 @@ function CorrectionForm({
         </Button>
       </form>
     </details>
+  );
+}
+
+function days(value: DayInterval) {
+  return value.min === value.max
+    ? `${value.min}일`
+    : `${value.min}~${value.max}일`;
+}
+
+/**
+ * 병역법 시행령 제59조제2항·제5항 as plain statements. Estimates only: the
+ * discharge date and the leave balance are never changed here.
+ */
+function SickLeaveEffectsCard({
+  data,
+  profile,
+  today,
+}: {
+  data: UserData;
+  profile: ServiceProfile;
+  today: DateOnly;
+}) {
+  const { servicePeriod, bonusLeave } = evaluateSickLeaveEffects({
+    profile,
+    events: data.events,
+    today,
+  });
+  const until = formatKoreanDate(bonusLeave.windowEnd);
+  const extra = days(bonusLeave.extraLeaveDays);
+
+  let bonusText: string;
+  switch (bonusLeave.status) {
+    case "ON_TRACK_5":
+      bonusText = bonusLeave.windowClosed
+        ? "공무 외 병가 없이 기간을 마쳤어요. 추가 연가 5일 대상이에요."
+        : `지금까지 공무 외 병가 0일. ${until}까지 이대로면 추가 연가 5일을 허가받을 수 있어요.`;
+      break;
+    case "ON_TRACK_2":
+      bonusText = bonusLeave.windowClosed
+        ? `공무 외 병가 ${days(bonusLeave.total)}로 기간을 마쳤어요. 추가 연가 2일 대상이에요.`
+        : `지금까지 공무 외 병가 ${days(bonusLeave.total)}. ${until}까지 통틀어 2일을 넘지 않으면 추가 연가 2일을 허가받을 수 있어요.`;
+      break;
+    case "NOT_ELIGIBLE":
+      bonusText = `추가 연가 대상이 아니에요. ${bonusLeave.reasons.join(" ")}`;
+      break;
+    default:
+      bonusText = `추가 연가 ${extra} 사이예요. ${bonusLeave.reasons.join(" ")}`;
+  }
+
+  let serviceText: string | null = null;
+  if (servicePeriod.status === "EXCEEDED") {
+    serviceText = `공무 외 병가가 통틀어 ${days(servicePeriod.total)}이라 30일을 넘은 ${servicePeriod.notCountedDays}일은 복무기간에 들어가지 않아요. 소집해제가 그만큼 늦어질 수 있어요.`;
+  } else if (servicePeriod.status === "UNCERTAIN") {
+    serviceText = `복무기간에서 빠질 수 있는 날: ${days(servicePeriod.notCountedDays)}. 병가 종류(공무상·공무 외)와 반일·시간 병가를 확인하면 정확해져요.`;
+  } else if (servicePeriod.total.max > 0) {
+    serviceText = `공무 외 병가 ${days(servicePeriod.total)} / 30일. 30일까지는 복무기간에 들어가요.`;
+  }
+
+  return (
+    <section className="ledger-card" aria-labelledby="sick-effects-title">
+      <h2 id="sick-effects-title">
+        <Stethoscope aria-hidden="true" size={18} />
+        병가와 추가 연가·복무기간
+      </h2>
+      <p>{bonusText}</p>
+      {serviceText ? <p>{serviceText}</p> : null}
+      <p className="field-hint">
+        추가 연가는 결근·복무이탈 같은 복무의무 위반이 없어야 하고 복무기관장이
+        허가해야 받을 수 있어서, 위 연가 잔여에는 더하지 않아요. 복무기간 계산은
+        병무청이 확정해요. 근거: 병역법 시행령 제59조제2항·제5항.
+      </p>
+    </section>
   );
 }

@@ -67,6 +67,8 @@ The detailed allocation of ordinary annual leave by service period is delegated 
 - Additional leave for low sick-leave use must be represented as conditional eligibility, not as an unconditional balance credited on day one.
 
 Status of total: `VERIFIED`.
+
+Re-checked 2026-12-01 against the current text (amendment history now ends 2026.9.29; that amendment only renamed "검찰" to "공소청" in ①4호가목). Paragraphs ② and ⑤ are unchanged and are now evaluated by `packages/rules/src/sick-leave-effects.ts` as interval estimates; the grant in ⑤ is discretionary ("허가할 수 있다"), so it is never credited to the balance.
 Status of period-by-period allocation: `REQUIRES_SOURCE_TABLE`.
 
 ## 4. Sick leave
