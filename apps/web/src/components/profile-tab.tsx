@@ -11,6 +11,7 @@ import {
   SERVICE_DAY_METRICS,
   assessExpectedDischargeDate,
   calculateExpectedDischargeDate,
+  calculateServiceProgress,
   editProfile,
   versionOf,
   type RecordVersion,
@@ -24,6 +25,7 @@ import {
   type UserDataStore,
 } from "@super-gongik/domain";
 import {
+  derivePayBandSchedule,
   type InstitutionAmountSuggestion,
   suggestInstitutionRates,
 } from "@super-gongik/rules";
@@ -36,6 +38,8 @@ import { StorageStatusPanel } from "@/components/storage-health";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { useCloud } from "@/hooks/use-cloud";
+import { useSeoulToday } from "@/hooks/use-seoul-today";
+import { WorldEyebrow } from "@/components/ui/world-eyebrow";
 import { useTheme } from "@/hooks/use-theme";
 import {
   RESIDENCE_REGIONS,
@@ -76,6 +80,7 @@ export function ProfileTab({
 
   return (
     <section className="profile-page" aria-label="내 복무 정보">
+      <CharacterCard profile={profile} />
       <div className="profile-page__settings">
         <SectionHead
           eyebrow="복무 설정"
@@ -234,8 +239,68 @@ function SectionHead({
   return (
     <header className="profile-section-head">
       <p className="profile-section-head__eyebrow">{eyebrow}</p>
-      <h2 id={id}>{title}</h2>
+      <h2 id={id}>
+        {title}
+        <WorldEyebrow>
+          {id === "profile-data-title" ? "INVENTORY" : "STATUS"}
+        </WorldEyebrow>
+      </h2>
     </header>
+  );
+}
+
+/*
+ * Warrior only (theme-warrior.css): the Stitch "CHARACTER" sheet. Every
+ * figure here is already on 홈 or 급여; the standard theme hides the card.
+ */
+function CharacterCard({ profile }: { profile: ServiceProfile }) {
+  const today = useSeoulToday();
+  const progress = calculateServiceProgress(profile, today);
+  // Same source as 급여's "현재 보수 단계" and the home hero's pay band.
+  const schedule = derivePayBandSchedule(profile, today);
+  const rankLabel =
+    schedule.status === "READY" ? (schedule.current?.label ?? null) : null;
+  const meta = [profile.serviceCategory, profile.institutionName]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <section aria-label="복무 요약" className="character-card">
+      <span aria-hidden="true" className="character-card__avatar" />
+      <div className="character-card__body">
+        <p className="character-card__eyebrow" aria-hidden="true">
+          CHARACTER
+        </p>
+        <p className="character-card__name">
+          사회복무요원
+          {rankLabel ? (
+            <span className="character-card__rank">{rankLabel}</span>
+          ) : null}
+        </p>
+        {meta ? <p className="character-card__meta">{meta}</p> : null}
+      </div>
+      <dl className="character-card__stats">
+        <div>
+          <dt>복무</dt>
+          <dd className="num">
+            {progress.state === "NOT_STARTED"
+              ? "소집 전"
+              : `${progress.elapsedDays.toLocaleString("ko-KR")}일 차`}
+          </dd>
+        </div>
+        <div>
+          <dt>진행률</dt>
+          <dd className="num">{progress.completionPercentage.toFixed(1)}%</dd>
+        </div>
+        <div>
+          <dt>소집해제</dt>
+          <dd className="num">
+            {progress.state === "COMPLETED"
+              ? "완료"
+              : `D-${progress.remainingDays.toLocaleString("ko-KR")}`}
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 

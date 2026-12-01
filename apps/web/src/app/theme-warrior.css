@@ -601,3 +601,149 @@
   margin: 3px 0 0;
   font-size: 10px;
 }
+
+/* ── 내 정보 (Stitch CHARACTER sheet) ───────────────────────────────────── */
+.character-card {
+  display: none;
+}
+
+[data-theme="warrior"] .character-card {
+  --text-primary: #fef1d3;
+  --text-secondary: #cbd5e1;
+
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  border: 1px solid rgb(253 207 124 / 22%);
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(
+      70% 60% at 90% -10%,
+      rgb(89 82 173 / 55%) 0%,
+      transparent 70%
+    ),
+    linear-gradient(180deg, #0b1450 0%, #121646 55%, #0e1238 100%);
+  padding: 16px;
+  color: var(--text-primary);
+  box-shadow:
+    inset 0 0 0 1px rgb(253 207 124 / 10%),
+    0 12px 28px rgb(9 12 40 / 28%);
+}
+
+.character-card__avatar {
+  width: 64px;
+  height: 64px;
+  border: 2px solid #fdcf7c;
+  border-radius: 50%;
+  background: url("./assets/warrior-hero.webp") 30% 55% / 210% no-repeat;
+  box-shadow: 0 0 0 4px rgb(253 207 124 / 18%);
+}
+
+.character-card__body {
+  min-width: 0;
+}
+
+.character-card__body p {
+  margin: 0;
+}
+
+.character-card__eyebrow {
+  color: #fdcf7c;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.character-card__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.character-card__rank {
+  border: 1px solid rgb(253 207 124 / 50%);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: #fdcf7c;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.character-card__meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.character-card__stats {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.character-card__stats div {
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 8%);
+  padding: 8px 10px;
+}
+
+.character-card__stats dt {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-weight: 650;
+}
+
+.character-card__stats dd {
+  margin: 2px 0 0;
+  color: #fdcf7c;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* Settings groups lead with a banner bar like other summary heads. */
+[data-theme="warrior"] .settings-group__title::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.95em;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  background: var(--accent-primary);
+  vertical-align: -0.12em;
+}
+
+/* Desktop side navigation: the world name sits beside the label on the
+   same row instead of wrapping under the icon. */
+[data-theme="warrior"] .desktop-nav .tab-button__world {
+  grid-column: 2;
+  margin-top: -2px;
+  font-size: 9px;
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button {
+  row-gap: 1px;
+  align-content: center;
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button__icon {
+  grid-row: span 2;
+}
+
+/* The side navigation sits on the night sky in both schemes. */
+[data-theme="warrior"] .desktop-nav .tab-button__world {
+  color: rgb(255 255 255 / 62%);
+}
+
+[data-theme="warrior"] .desktop-nav .tab-button--active .tab-button__world {
+  color: #fdcf7c;
+}
