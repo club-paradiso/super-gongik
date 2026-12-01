@@ -146,6 +146,22 @@ export function EventEditor({
   const showWarnings =
     validation.warnings.length > 0 && acknowledged === warningsKey;
 
+  // The warnings sit at the end of the scrolling body, below the memo field.
+  // On a phone the first tap on 저장 would only change the button to
+  // "확인했어요, 저장" with the reason off-screen, so the record looked
+  // unsaved. Bring the reason into view when it appears.
+  const warningsRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!showWarnings) return;
+    const reduce = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    warningsRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [showWarnings, warningsKey]);
+
   return (
     <dialog
       aria-labelledby={titleId}
@@ -468,7 +484,11 @@ export function EventEditor({
             </ul>
           ) : null}
           {showWarnings ? (
-            <ul className="issue-list issue-list--warning" role="status">
+            <ul
+              className="issue-list issue-list--warning"
+              ref={warningsRef}
+              role="status"
+            >
               {validation.warnings.map((issue) => (
                 <li key={`${issue.code}-${issue.message}`}>{issue.message}</li>
               ))}
