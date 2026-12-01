@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CalendarDays,
   CalendarPlus,
   ChevronRight,
   ClipboardList,
@@ -16,9 +17,14 @@ import { memo, type CSSProperties } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorldEyebrow } from "@/components/ui/world-eyebrow";
 
-import type { ServiceProfile } from "@super-gongik/domain";
+import {
+  compareDateOnly,
+  listServiceMilestones,
+  type ServiceMilestone,
+  type ServiceProfile,
+} from "@super-gongik/domain";
 
-import { useLiveServiceProgress } from "@/hooks/use-seoul-today";
+import { useLiveServiceProgress, useSeoulToday } from "@/hooks/use-seoul-today";
 import {
   formatLiveCompletionPercentage,
   formatLiveCountdown,
@@ -66,9 +72,11 @@ export function HomeTab({
   return (
     <div className={model.completed ? "home home--completed" : "home"}>
       <ServiceHero
+        actions={actions}
         hero={model.hero}
         profile={profile}
         payBand={model.pay.kind !== "NONE" ? model.pay.band : null}
+        showActions={!model.completed}
       />
       <HomeStats actions={actions} model={model} />
       <HomeWorkdays model={model} />
@@ -81,13 +89,17 @@ export function HomeTab({
 /* Primary ─────────────────────────────────────────────────────────────── */
 
 function ServiceHero({
+  actions,
   hero,
   profile,
   payBand,
+  showActions,
 }: {
+  actions: HomeActions;
   hero: HomeHero;
   profile: ServiceProfile;
   payBand: string | null;
+  showActions: boolean;
 }) {
   return (
     <section
@@ -101,7 +113,7 @@ function ServiceHero({
           <WorldEyebrow>
             {hero.phase === "DISCHARGE_DAY" || hero.phase === "COMPLETED"
               ? "FINAL QUEST"
-              : "JOURNEY"}
+              : "COUNTDOWN PROTOCOL"}
           </WorldEyebrow>
           {/* The eyebrow and headline already carry the state on every width
               ("소집까지" before call-up, "소집해제까지" in service, "복무 완료"
@@ -154,7 +166,135 @@ function ServiceHero({
           </span>
         </div>
       ) : null}
+      {hero.phase === "IN_SERVICE" || hero.phase === "FINAL_STRETCH" ? (
+        <JourneyTrail hero={hero} profile={profile} />
+      ) : null}
+      {showActions ? <HeroActions actions={actions} /> : null}
     </section>
+  );
+}
+
+/*
+ * Warrior only (theme-warrior.css shows them; the standard theme keeps its
+ * calm hero and the quick-action row below). The trail repeats the next
+ * milestone already announced above, and the tray repeats quick actions, so
+ * hiding them loses nothing.
+ */
+function trailLabel(milestone: ServiceMilestone) {
+  switch (milestone.kind) {
+    case "CALL_UP":
+      return "소집";
+    case "DISCHARGE":
+      return "소집해제";
+    case "PERCENT":
+      return `${milestone.value}%`;
+    default:
+      return milestone.label;
+  }
+}
+
+function JourneyTrail({
+  hero,
+  profile,
+}: {
+  hero: HomeHero;
+  profile: ServiceProfile;
+}) {
+  const today = useSeoulToday();
+  const all = listServiceMilestones(profile);
+  const steps = all.filter(
+    (item) => item.kind === "PERCENT" || item.kind === "DAYS_REMAINING",
+  );
+  const passed = steps.filter((item) => compareDateOnly(item.date, today) <= 0);
+  const upcoming = steps.filter(
+    (item) => compareDateOnly(item.date, today) > 0,
+  );
+  const first = all.find((item) => item.kind === "CALL_UP");
+  const last = all.find((item) => item.kind === "DISCHARGE");
+  if (!first || !last) return null;
+  type Node = { key: string; label: string; state: "done" | "now" | "todo" };
+  const nodes: Node[] = [
+    { key: "start", label: trailLabel(first), state: "done" },
+    ...passed.slice(-2).map((item) => ({
+      key: `${item.kind}-${item.value}`,
+      label: trailLabel(item),
+      state: "done" as const,
+    })),
+    { key: "now", label: `D-${hero.remainingDays}`, state: "now" },
+    ...upcoming.slice(0, 1).map((item) => ({
+      key: `${item.kind}-${item.value}`,
+      label: trailLabel(item),
+      state: "todo" as const,
+    })),
+    { key: "end", label: trailLabel(last), state: "todo" },
+  ];
+  return (
+    <div className="journey-trail">
+      <p className="journey-trail__head">
+        <span>
+          <span aria-hidden="true" className="journey-trail__en">
+            JOURNEY TRAIL
+          </span>
+          복무 이정표
+        </span>
+        {hero.next ? (
+          <strong>
+            다음 {hero.next.label} · {relativeDays(hero.next.daysUntil)}
+          </strong>
+        ) : null}
+      </p>
+      <ol className="journey-trail__steps">
+        {nodes.map((node) => (
+          <li
+            aria-current={node.state === "now" ? "step" : undefined}
+            className="journey-trail__step"
+            data-state={node.state}
+            key={node.key}
+          >
+            <span aria-hidden="true" className="journey-trail__dot" />
+            <span className="journey-trail__label">
+              {node.state === "now" ? (
+                <span className="visually-hidden">현재 </span>
+              ) : null}
+              {node.label}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function HeroActions({ actions }: { actions: HomeActions }) {
+  return (
+    <nav aria-label="바로 가기" className="hero-actions">
+      <button
+        className="hero-actions__primary"
+        onClick={actions.onRecordLeave}
+        type="button"
+      >
+        <CalendarPlus aria-hidden="true" size={18} />
+        <span>
+          휴가 기록
+          <small aria-hidden="true">LEAVE DISPATCH</small>
+        </span>
+      </button>
+      <button onClick={actions.onOpenMoney} type="button">
+        <WalletCards aria-hidden="true" size={18} />
+        <span>
+          급여 명세
+          <small aria-hidden="true">SUPPLY LEDGER</small>
+        </span>
+      </button>
+      <button
+        aria-label="캘린더"
+        className="hero-actions__icon"
+        onClick={actions.onOpenCalendar}
+        type="button"
+      >
+        <CalendarDays aria-hidden="true" size={20} />
+      </button>
+    </nav>
   );
 }
 
