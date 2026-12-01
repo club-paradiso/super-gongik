@@ -36,6 +36,7 @@ import {
 } from "@super-gongik/rules";
 
 import { Button } from "@/components/ui/button";
+import { WorldEyebrow } from "@/components/ui/world-eyebrow";
 import {
   DAY_KIND_LABELS,
   attendanceEditorDays,
@@ -108,6 +109,7 @@ function SoldierSavingsCalculator() {
         <summary>
           <h2 id="soldier-savings-title">
             <PiggyBank aria-hidden="true" size={20} /> 장병내일준비적금 계산기
+            <WorldEyebrow>VAULT</WorldEyebrow>
           </h2>
         </summary>
         <p className="field-hint">
@@ -262,7 +264,10 @@ function MoneySummary({
       }
       aria-live="polite"
     >
-      <p className="money-summary__label">{label}</p>
+      <p className="money-summary__label">
+        {label}
+        <WorldEyebrow>SUPPLY LEDGER</WorldEyebrow>
+      </p>
       <strong
         className={
           amount
@@ -489,7 +494,10 @@ export function MoneyTab({
 
       <div className="money-more">
         <section className="rule-note" aria-labelledby="money-rule-title">
-          <h2 id="money-rule-title">계산 기준</h2>
+          <h2 id="money-rule-title">
+            계산 기준
+            <WorldEyebrow>CODEX</WorldEyebrow>
+          </h2>
           {compensation.rule ? (
             <dl>
               <div>
@@ -738,7 +746,10 @@ function AttendanceEditor({
   const status = evaluation.serviceDays;
   return (
     <section className="attendance-editor">
-      <h2>이 달 근무일 확인</h2>
+      <h2>
+        이 달 근무일 확인
+        <WorldEyebrow>DUTY ROSTER</WorldEyebrow>
+      </h2>
       <p className="field-hint">
         {holidayHint(holidaySuggestion, prefilledHolidays.length)} 기관 휴무일이
         더 있으면 표시하고, 저장해야 중식비·교통비 일수를 세요.
