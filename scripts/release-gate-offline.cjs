@@ -376,10 +376,19 @@ async function addRecord(page) {
   await sheet.waitFor({ state: "visible" });
   await sheet.getByPlaceholder("사유나 기관 결재 번호 등").fill(NOTE);
   // A warning (e.g. weekend) asks for a second, explicit confirmation.
+  // Wait for the outcome of each tap (sheet closed, or the warning shown)
+  // instead of a fixed pause: once onboarding records the work pattern the
+  // first tap usually saves, and a second click aimed at a closing sheet
+  // would wait for a button that is going away.
+  const submit = sheet.locator('.sheet__actions button[type="submit"]');
+  const warning = sheet.locator(".issue-list--warning");
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await sheet.locator('.sheet__actions button[type="submit"]').click();
+    await submit.click();
+    await Promise.race([
+      sheet.waitFor({ state: "hidden", timeout: 10_000 }),
+      warning.waitFor({ state: "visible", timeout: 10_000 }),
+    ]).catch(() => {});
     if (await sheet.isHidden().catch(() => true)) break;
-    await page.waitForTimeout(300);
   }
   await sheet.waitFor({ state: "hidden", timeout: 10_000 });
 }
