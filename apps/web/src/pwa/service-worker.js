@@ -41,8 +41,10 @@ const BUILD_ASSET_SET = new Set(BUILD_ASSETS);
 // matching and then misses entries Chromium finds (LIB-PWA-07), so every
 // lookup ignores it.
 const MATCH = { ignoreVary: true };
+// `immutable/` appears when the deployment adapter enables immutable assets
+// (Vercel with Turbopack): /_next/static/immutable/chunks/….
 const ASSET_REFERENCE =
-  /(?:\/_next\/)?static\/(?:chunks|media|css)\/[A-Za-z0-9_.~%-]+(?:\/[A-Za-z0-9_.~%-]+)*\.(?:js|mjs|css|woff2?)/g;
+  /(?:\/_next\/)?static\/(?:immutable\/)?(?:chunks|media|css)\/[A-Za-z0-9_.~%-]+(?:\/[A-Za-z0-9_.~%-]+)*\.(?:js|mjs|css|woff2?)/g;
 
 function isStoredResponse(response) {
   return Boolean(
@@ -280,7 +282,8 @@ async function cacheLoadedAssets(urls) {
 function buildFonts() {
   return BUILD_ASSETS.filter(
     (pathname) =>
-      pathname.startsWith("/_next/static/media/") && /\.woff2?$/.test(pathname),
+      /^\/_next\/static\/(?:immutable\/)?media\//.test(pathname) &&
+      /\.woff2?$/.test(pathname),
   );
 }
 
