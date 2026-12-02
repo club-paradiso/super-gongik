@@ -254,7 +254,7 @@ struct RecordImportView: View {
                 do {
                     items = try PDFRecordText.items(from: data)
                 } catch PDFRecordText.Failure.noText {
-                    notice = (.warning, "글자를 읽을 수 없는 스캔 PDF예요. 웹 슈퍼공익에서 OCR로 가져오거나, 기관에 CSV·텍스트 PDF를 요청해 주세요.")
+                    notice = (.warning, "사진처럼 스캔한 PDF라 앱에서는 글자를 읽지 못해요. 웹 슈퍼공익에서 글자 인식으로 가져오거나, 기관에 CSV 파일이나 글자를 고를 수 있는 PDF를 달라고 해 주세요.")
                     return
                 } catch {
                     notice = (.danger, "PDF를 열지 못했어요. 암호가 걸렸거나 손상된 파일인지 확인해 주세요.")
@@ -339,7 +339,7 @@ struct CSVExportSection: View {
                 Text(failure).font(SGTypography.caption).foregroundStyle(.sg(SGColor.danger))
             }
         } footer: {
-            Text("표 계산 앱에서 열어 볼 수 있는 파일이에요. 복원에는 백업 파일을 쓰세요.")
+            Text("표 계산 앱에서 열어 볼 수 있는 파일이에요. 복원할 때는 백업 파일을 써 주세요.")
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText,
                       defaultFilename: fileName) { result in
