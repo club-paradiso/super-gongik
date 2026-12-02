@@ -18,7 +18,7 @@ struct ProfileEditView: View {
             case .institution: "복무기관"
             case .meal: "중식비"
             case .transport: "교통비"
-            case .display: "표시"
+            case .display: "화면 설정"
             }
         }
     }
@@ -110,6 +110,13 @@ struct ProfileEditView: View {
     @State private var original: Draft?
     @State private var saved = false
     @State private var confirmingDiscard = false
+    /// Folded sections that are open. The rarely changed ones (기관, 중식비,
+    /// 교통비, 표시) start folded to a one-line summary, except when their
+    /// answer is still empty or a deep link (`focus`) points at them.
+    @State private var expanded: Set<Section> = []
+
+    /// Sections drawn as a summary row that opens in place.
+    static let foldable: Set<Section> = [.institution, .meal, .transport, .display]
 
     struct Draft: Equatable {
         var callUp = Date.now
@@ -150,6 +157,8 @@ struct ProfileEditView: View {
                 // section, below the fold, so 저장 used to look dead).
                 .onChange(of: issues) { _, new in
                     guard !new.isEmpty else { return }
+                    // A refused field inside a folded section must be visible.
+                    for issue in new { if let section = Self.section(forField: issue.field) { expanded.insert(section) } }
                     withAnimation(.easeInOut) { proxy.scrollTo(Self.issuesAnchor, anchor: .top) }
                     UIAccessibility.post(notification: .announcement, argument: new.map(\.message).joined(separator: " "))
                 }
@@ -253,11 +262,15 @@ struct ProfileEditView: View {
                 AnyView(ratesSections)
 
                 SwiftUI.Section {
-                    Toggle("초 단위 진행률", isOn: $draft.live)
+                    fold(.display, summary: draft.live ? "초 단위 진행률 켬" : "초 단위 진행률 끔") {
+                        Toggle("초 단위 진행률", isOn: $draft.live)
+                    }
                 } header: {
-                    Text("표시")
+                    Text("화면 설정")
                 } footer: {
-                    Text("켜면 오늘 화면이 열려 있는 동안 1초마다 남은 시간과 복무율을 갱신해요. 위젯은 이렇게 자주 갱신되지 않아요.")
+                    if expanded.contains(.display) {
+                        Text("켜면 오늘 화면이 열려 있는 동안 1초마다 남은 시간과 복무율을 갱신해요. 위젯은 이렇게 자주 갱신되지 않아요.")
+                    }
                 }
                 .id(Section.display)
 
@@ -294,6 +307,7 @@ struct ProfileEditView: View {
             options = await model.pure("profileOptions", [], as: Options.self)
             loadDraft()
             original = draft
+            expanded = Self.initiallyExpanded(draft, focus: focus)
         }
         .task(id: draft.institution) {
             await lookupInstitution()
@@ -328,14 +342,18 @@ struct ProfileEditView: View {
     @ViewBuilder
     private var institutionSection: some View {
         SwiftUI.Section {
-            TextField("예: 경기도교육청, 서울특별시 성북구", text: $draft.institution)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            institutionResult
+            fold(.institution, summary: institutionSummary) {
+                TextField("예: 경기도교육청, 서울특별시 성북구", text: $draft.institution)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                institutionResult
+            }
         } header: {
             Text("복무기관")
         } footer: {
-            Text("기관명을 입력하면 등록된 공식 자료에서 중식비·교통비 기준을 찾아 보여드려요. 값은 확인 후 저장해야 반영돼요.")
+            if expanded.contains(.institution) {
+                Text("기관명을 넣으면 등록된 공식 자료에서 중식비·교통비 기준을 찾아 보여 드려요. 확인하고 저장해야 반영돼요.")
+            }
         }
         .id(Section.institution)
     }
@@ -343,44 +361,52 @@ struct ProfileEditView: View {
     @ViewBuilder
     private var ratesSections: some View {
         SwiftUI.Section {
-            Picker("중식비", selection: Binding(get: { customMeal }, set: { setCustomMeal($0) })) {
-                Text("기본 9,000원").tag(false)
-                Text("기관이 더 줘요").tag(true)
-            }
-            .pickerStyle(.segmented)
-            if customMeal {
-                LabeledContent("기관 1일 중식비") {
-                    HStack(spacing: SGSpacing.xxs) { numberField("원", $draft.meal, width: 80); Text("원") }
+            fold(.meal, summary: mealSummary) {
+                Picker("중식비", selection: Binding(get: { customMeal }, set: { setCustomMeal($0) })) {
+                    Text("기본 9,000원").tag(false)
+                    Text("기관이 더 줘요").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if customMeal {
+                    LabeledContent("기관 1일 중식비") {
+                        HStack(spacing: SGSpacing.xxs) { numberField("원", $draft.meal, width: 80); Text("원") }
+                    }
                 }
             }
         } header: {
             Text("중식비")
         } footer: {
-            Text(customMeal
-                ? "기관이 주는 1일 중식비를 넣어 주세요. 9,000원보다 낮은 금액은 쓸 수 없어요."
-                : "병무청 기준 1일 9,000원으로 매달 자동 계산해요. 기관이 더 주는 경우에만 바꾸세요.")
+            if expanded.contains(.meal) {
+                Text(customMeal
+                    ? "기관이 주는 1일 중식비를 넣어 주세요. 9,000원보다 낮은 금액은 쓸 수 없어요."
+                    : "병무청 기준 1일 9,000원으로 매달 자동 계산해요. 기관이 더 주는 경우에만 바꿔 주세요.")
+            }
         }
         .id(Section.meal)
 
         SwiftUI.Section {
-            Picker("거주 지역", selection: $draft.region) {
-                Text("지역 선택").tag("")
-                ForEach(options?.residenceRegions ?? [], id: \.self) { Text($0).tag($0) }
-            }
-            LabeledContent("1일 교통비") {
-                HStack(spacing: SGSpacing.xxs) { numberField("원", $draft.commute, width: 80); Text("원") }
-            }
-            if let fare, draft.commute == String(Int(fare.dailyRoundTripFare)) {
-                Text("지역 기준(\(fare.basis))으로 채웠어요. 실제 요금이 다르면 고쳐 주세요.")
-                    .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textTertiary))
-            } else if !draft.region.isEmpty && fare == nil {
-                Text("이 지역은 검증된 기본운임이 아직 없어요. 직접 입력해 주세요.")
-                    .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textTertiary))
+            fold(.transport, summary: transportSummary) {
+                Picker("거주 지역", selection: $draft.region) {
+                    Text("지역 선택").tag("")
+                    ForEach(options?.residenceRegions ?? [], id: \.self) { Text($0).tag($0) }
+                }
+                LabeledContent("1일 교통비") {
+                    HStack(spacing: SGSpacing.xxs) { numberField("원", $draft.commute, width: 80); Text("원") }
+                }
+                if let fare, draft.commute == String(Int(fare.dailyRoundTripFare)) {
+                    Text("지역 기준(\(fare.basis))으로 채웠어요. 실제 요금이 다르면 고쳐 주세요.")
+                        .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textTertiary))
+                } else if !draft.region.isEmpty && fare == nil {
+                    Text("이 지역은 확인된 기본 요금이 아직 없어요. 직접 넣어 주세요.")
+                        .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textTertiary))
+                }
             }
         } header: {
             Text("교통비")
         } footer: {
-            Text("한 번만 정해 두면 매달 자동으로 계산해요. 병무청 기준은 시내버스 왕복 현금요금이고, 환승·지하철 장거리는 교통카드 실비예요.")
+            if expanded.contains(.transport) {
+                Text("한 번만 정해 두면 매달 자동으로 계산해요. 걸어서 다니면 0원을 넣어 주세요. 병무청 기준은 시내버스 왕복 현금요금이고, 환승·지하철 장거리는 교통카드 실비예요.")
+            }
         }
         .id(Section.transport)
     }
@@ -604,6 +630,60 @@ struct ProfileEditView: View {
 
     private var hasUnsavedChanges: Bool {
         EditorDismissGuard.needsConfirmation(original: original, current: draft, saved: saved)
+    }
+
+    /// One summary row that opens the section's rows in place. Folding is
+    /// presentation only: the draft, validation and save are unchanged.
+    @ViewBuilder
+    private func fold<Content: View>(_ section: Section, summary: String,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        let rows = content()
+        DisclosureGroup(isExpanded: Binding(
+            get: { expanded.contains(section) },
+            set: { open in if open { expanded.insert(section) } else { expanded.remove(section) } })) {
+            rows
+        } label: {
+            LabeledContent(section.title) {
+                Text(summary).lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .accessibilityIdentifier("profile.fold.\(section.rawValue)")
+    }
+
+    private var institutionSummary: String {
+        let name = draft.institution.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "아직 안 넣었어요" : name
+    }
+
+    private var mealSummary: String {
+        if customMeal, let amount = Double(draft.meal) { return "1일 \(Formatters.won(amount))" }
+        return customMeal ? "금액을 넣어 주세요" : "기본 9,000원"
+    }
+
+    private var transportSummary: String {
+        guard let amount = Double(draft.commute) else { return "아직 안 넣었어요" }
+        return amount == 0 ? "0원 (걸어서 다녀요)" : "1일 \(Formatters.won(amount))"
+    }
+
+    /// The folded section that holds a field the core refused.
+    static func section(forField field: String?) -> Section? {
+        switch field {
+        case "institutionName": .institution
+        case "defaultMealAllowanceOverride": .meal
+        case "defaultCommuteCost", "residenceRegion": .transport
+        case "liveProgressEnabled": .display
+        default: nil
+        }
+    }
+
+    /// Folded sections open at first when their answer is empty, and the one
+    /// a deep link points at always opens.
+    static func initiallyExpanded(_ draft: Draft, focus: Section?) -> Set<Section> {
+        var open: Set<Section> = []
+        if draft.institution.trimmingCharacters(in: .whitespaces).isEmpty { open.insert(.institution) }
+        if draft.commute.isEmpty { open.insert(.transport) }
+        if let focus, foldable.contains(focus) { open.insert(focus) }
+        return open
     }
 
     private func loadDraft() {
