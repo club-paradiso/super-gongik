@@ -16,6 +16,29 @@ import { hasUnsavedEdits, useHasUnsavedEdits } from "@/lib/unsaved-edits";
 
 const IDLE: UpdateState = { phase: "idle", dismissed: false };
 
+/**
+ * The banner's real height, published as `--update-banner-h` so the page can
+ * leave room for it (shell.css). Its text wraps differently by width and gets
+ * longer while a form has unsaved edits, so a fixed allowance under-reserved
+ * on narrow screens and the banner covered 변경 사항 저장.
+ */
+function reserveRoomFor(node: HTMLDivElement) {
+  const root = document.documentElement;
+  const publish = () =>
+    root.style.setProperty(
+      "--update-banner-h",
+      `${Math.ceil(node.getBoundingClientRect().height)}px`,
+    );
+  publish();
+  const observer =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+  observer?.observe(node);
+  return () => {
+    observer?.disconnect();
+    root.style.removeProperty("--update-banner-h");
+  };
+}
+
 function useUpdateState(controller: UpdateController | null) {
   return useSyncExternalStore(
     (listener) => controller?.subscribe(listener) ?? (() => undefined),
@@ -83,7 +106,12 @@ function UpdateBanner({ controller }: { controller: UpdateController | null }) {
     : "기기에 저장한 기록은 그대로 남아요.";
 
   return (
-    <div aria-live="polite" className="update-banner" role="status">
+    <div
+      aria-live="polite"
+      className="update-banner"
+      ref={reserveRoomFor}
+      role="status"
+    >
       <RefreshCw aria-hidden="true" className="update-banner__icon" size={18} />
       <p className="update-banner__text">
         <strong>{title}</strong>
