@@ -194,9 +194,7 @@ export function RecordImportPanel({
         return;
       }
       setError(
-        reason instanceof Error
-          ? reason.message
-          : "파일을 분석하지 못했습니다.",
+        reason instanceof Error ? reason.message : "파일을 읽지 못했어요.",
       );
     }
   }
@@ -215,7 +213,7 @@ export function RecordImportPanel({
       setError(
         reason instanceof Error
           ? reason.message
-          : "선택한 엑셀 시트를 분석하지 못했습니다.",
+          : "선택한 엑셀 시트를 읽지 못했어요.",
       );
     }
   }
@@ -237,7 +235,9 @@ export function RecordImportPanel({
       setStatus("IDLE");
       setOcrProgress(null);
       setError(
-        reason instanceof Error ? reason.message : "OCR 분석에 실패했습니다.",
+        reason instanceof Error
+          ? reason.message
+          : "사진 PDF에서 글자를 읽지 못했어요.",
       );
     }
   }
@@ -336,9 +336,7 @@ export function RecordImportPanel({
       <div className="panel-head">
         <div>
           <h3 id="record-import-title">복무기록 가져오기</h3>
-          <p>
-            기관에서 받은 파일을 기기 안에서 분석해 휴가 기록으로 복원합니다.
-          </p>
+          <p>기관에서 받은 휴가 사용 내역 파일로 기록을 채워요.</p>
         </div>
         <span className="panel-head__icon" aria-hidden="true">
           <Upload size={20} />
@@ -359,20 +357,19 @@ export function RecordImportPanel({
         <strong>
           {status === "PARSING"
             ? parsingLabel
-            : "CSV · XLSX · HWP · HWPX · PDF 선택"}
+            : "파일 고르기 (엑셀 · 한글 · PDF · CSV)"}
         </strong>
         <small>
-          개인 사용기록/잔액 표만 가져오며 규정표나 안내문은 임의로 휴가
-          사용내역으로 만들지 않습니다.
+          내 휴가 사용 내역이나 잔여 일수 표만 읽어요. 규정 안내문은 읽지
+          않아요.
         </small>
       </label>
 
       <p className="record-import__privacy">
         <LockKeyhole aria-hidden="true" size={15} />
         <span>
-          CSV, XLSX, HWP, HWPX, 텍스트 PDF는 브라우저 안에서 처리합니다. 스캔
-          PDF도 동의 후 브라우저 OCR을 사용하며 원본 파일이나 페이지 이미지는
-          서버에 업로드하지 않습니다.
+          파일은 이 폰 안에서만 읽고 서버로 보내지 않아요. 사진으로 찍은 PDF도
+          동의하면 읽을 수 있어요.
         </span>
       </p>
 
@@ -380,10 +377,9 @@ export function RecordImportPanel({
         <div className="ocr-consent" role="group" aria-label="엑셀 시트 선택">
           <FileSpreadsheet aria-hidden="true" size={24} />
           <div>
-            <strong>가져올 엑셀 시트를 선택하세요.</strong>
+            <strong>가져올 엑셀 시트를 골라 주세요.</strong>
             <p>
-              개인 복무기록 또는 휴가 잔액 표로 보이는 시트가 여러 개라 앱이
-              임의로 하나를 고르지 않았어요.
+              휴가 내역으로 보이는 시트가 여러 개예요. 맞는 시트를 골라 주세요.
             </p>
             <div className="ocr-consent__actions">
               <Button
@@ -417,11 +413,10 @@ export function RecordImportPanel({
         >
           <ScanText aria-hidden="true" size={24} />
           <div>
-            <strong>스캔 PDF라서 OCR이 필요합니다.</strong>
+            <strong>사진으로 된 PDF예요. 글자 인식이 필요해요.</strong>
             <p>
-              한국어·영어 OCR 엔진과 언어 데이터는 네트워크에서 내려받을 수
-              있지만, 선택한 PDF 원본과 렌더링된 페이지 이미지는 브라우저 밖으로
-              보내지 않습니다.
+              글자 인식 도구는 인터넷에서 내려받지만, PDF와 페이지 이미지는 이
+              폰 밖으로 보내지 않아요. 시간이 조금 걸려요.
             </p>
             {ocrProgress ? (
               <div className="ocr-consent__progress" role="status">
@@ -444,7 +439,7 @@ export function RecordImportPanel({
                 disabled={status === "PARSING"}
                 onClick={() => void runOcr()}
               >
-                브라우저 OCR로 분석
+                글자 인식 시작
               </Button>
             </div>
           </div>

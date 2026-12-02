@@ -125,7 +125,7 @@ describe("tabular import", () => {
       parseDelimitedText(
         "문서명,사회복무요원 안내\n시행일,2026-01-01\n내용,연가 사용 안내",
       ),
-    ).toThrow(/개인 복무기록|휴가 잔액/);
+    ).toThrow(/휴가 내역 표를 찾지 못했어요/);
   });
 
   it("normalizes common civil date formats", () => {

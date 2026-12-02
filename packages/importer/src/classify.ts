@@ -175,7 +175,7 @@ export function classifyEventType(value: unknown): EventTypeClassification {
         warnings: [
           {
             code: "MISSING_EVENT_TYPE",
-            message: "복무/휴가 종류가 비어 있습니다.",
+            message: "휴가 종류가 비어 있어요.",
           },
         ],
       }),
@@ -299,7 +299,7 @@ export function classifyEventType(value: unknown): EventTypeClassification {
     warnings: [
       {
         code: "UNRECOGNIZED_EVENT_TYPE",
-        message: `복무/휴가 종류 '${raw}'를 자동 분류하지 못했습니다.`,
+        message: `'${raw}'가 어떤 휴가인지 알 수 없어요. 종류를 골라 주세요.`,
       },
     ],
   });

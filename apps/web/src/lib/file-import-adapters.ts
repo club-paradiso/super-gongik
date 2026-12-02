@@ -45,7 +45,7 @@ export class XlsxWorksheetSelectionRequiredError extends Error {
 
   constructor(candidates: XlsxWorksheetCandidate[]) {
     super(
-      "가져올 수 있는 엑셀 시트가 여러 개라 자동으로 선택하지 않았습니다. 사용할 시트를 직접 골라 주세요.",
+      "휴가 내역으로 보이는 엑셀 시트가 여러 개예요. 사용할 시트를 골라 주세요.",
     );
     this.name = "XlsxWorksheetSelectionRequiredError";
     this.candidates = candidates;
@@ -54,9 +54,7 @@ export class XlsxWorksheetSelectionRequiredError extends Error {
 
 export class PdfOcrRequiredError extends Error {
   constructor() {
-    super(
-      "선택 가능한 텍스트가 없는 스캔 PDF입니다. 브라우저 OCR을 사용하려면 별도로 동의해 주세요.",
-    );
+    super("사진으로 된 PDF예요. 글자 인식을 시작하려면 동의해 주세요.");
     this.name = "PdfOcrRequiredError";
   }
 }
@@ -294,7 +292,7 @@ export async function parseXlsxFile(
   const candidates = findExcelTableCandidates(workbook.worksheets);
   if (candidates.length === 0) {
     throw new Error(
-      "엑셀에서 개인 복무기록 또는 휴가 잔액 표 머리글을 찾지 못했습니다.",
+      "엑셀에서 휴가 내역 표를 찾지 못했어요. 날짜·종류·일수 같은 머리글이 있는 시트인지 확인해 주세요. 맞는 파일이 없으면 캘린더에서 직접 기록할 수 있어요.",
     );
   }
 
@@ -305,7 +303,7 @@ export async function parseXlsxFile(
     );
     if (!table) {
       throw new Error(
-        `선택한 엑셀 시트 '${worksheetName}'에서 가져올 수 있는 표를 찾지 못했습니다.`,
+        `'${worksheetName}' 시트에서 휴가 내역 표를 찾지 못했어요.`,
       );
     }
   } else if (candidates.length === 1) {
@@ -416,7 +414,7 @@ export function tabularFromMarkdownTables(
 
   if (!best) {
     throw new Error(
-      "HWP/HWPX에서 개인 복무기록 또는 휴가 잔액 표를 찾지 못했습니다. 규정표나 안내문은 사용기록으로 임의 변환하지 않습니다.",
+      "한글 파일에서 휴가 내역 표를 찾지 못했어요. 규정 안내문이 아니라 내 휴가 사용 내역이 담긴 파일인지 확인해 주세요. 맞는 파일이 없으면 캘린더에서 직접 기록할 수 있어요.",
     );
   }
 
@@ -448,7 +446,7 @@ export async function parseHwpFile(file: File): Promise<TabularAdapterResult> {
   }
 
   throw new Error(
-    "지원되는 HWP 5.x 또는 HWPX 문서가 아닙니다. 암호화·배포용 문서는 현재 가져올 수 없습니다.",
+    "이 한글 파일은 열 수 없어요. 암호가 걸렸거나 배포용으로 저장된 문서는 아직 읽지 못해요. 한글에서 일반 문서로 다시 저장해 주세요.",
   );
 }
 
@@ -587,7 +585,7 @@ export async function parsePdfOcrFile(
   onProgress?: (progress: OcrProgress) => void,
 ): Promise<TabularAdapterResult> {
   if (typeof document === "undefined") {
-    throw new Error("OCR은 브라우저에서만 실행할 수 있습니다.");
+    throw new Error("글자 인식은 브라우저에서만 할 수 있어요.");
   }
 
   const pdf = await loadPdf(file);
@@ -621,7 +619,7 @@ export async function parsePdfOcrFile(
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       const context = canvas.getContext("2d", { alpha: false });
-      if (!context) throw new Error("PDF OCR용 캔버스를 만들지 못했습니다.");
+      if (!context) throw new Error("PDF 페이지를 이미지로 바꾸지 못했어요.");
 
       await page.render({ canvas, viewport }).promise;
       const result = await worker.recognize(canvas, {}, { blocks: true });
@@ -638,7 +636,9 @@ export async function parsePdfOcrFile(
   }
 
   if (positioned.length === 0) {
-    throw new Error("OCR에서 읽을 수 있는 텍스트를 찾지 못했습니다.");
+    throw new Error(
+      "사진 PDF에서 읽을 수 있는 글자를 찾지 못했어요. 더 선명한 파일로 다시 시도해 주세요.",
+    );
   }
 
   const tabular = tabularFromPositionedPdfText(positioned);

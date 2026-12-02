@@ -94,7 +94,7 @@ export function dateCellWarning(value: TabularCell): ImportWarning | null {
     case "DATE":
       return null;
     case "EMPTY":
-      return { code: "MISSING_DATE", message: "날짜가 없습니다." };
+      return { code: "MISSING_DATE", message: "날짜가 없어요." };
     case "INVALID_CALENDAR_DATE":
       return {
         code: "INVALID_DATE",
@@ -108,7 +108,7 @@ export function dateCellWarning(value: TabularCell): ImportWarning | null {
     case "UNRECOGNIZED":
       return {
         code: "UNRECOGNIZED_DATE",
-        message: `날짜 '${reading.text}'를 해석하지 못했습니다.`,
+        message: `'${reading.text}'를 날짜로 읽지 못했어요.`,
       };
   }
 }
@@ -273,19 +273,19 @@ export function normalizeEventRow(
   if (quantity.ambiguousNumber) {
     warnings.push({
       code: "AMBIGUOUS_NUMERIC_DURATION",
-      message: `사용량 '${cellToString(rawDuration)}'에 단위(일·시간·분)가 없어 해석하지 않았습니다. 사용 분을 직접 확인해 주세요.`,
+      message: `사용량 '${cellToString(rawDuration)}'에 단위(일·시간·분)가 없어서 읽지 않았어요. 사용한 양을 직접 확인해 주세요.`,
     });
   } else if (rawDuration && durationMinutes === null && durationDays === null) {
     warnings.push({
       code: "UNRECOGNIZED_DURATION",
-      message: `사용시간 '${cellToString(rawDuration)}'을 해석하지 못했습니다.`,
+      message: `사용 시간 '${cellToString(rawDuration)}'을 읽지 못했어요.`,
     });
   }
 
   if (durationDays !== null && durationMinutes !== null) {
     warnings.push({
       code: "MIXED_DAY_AND_TIME",
-      message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않습니다. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`,
+      message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않아요. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`,
     });
   }
 
@@ -316,7 +316,7 @@ export function normalizeEventRow(
   ) {
     warnings.push({
       code: "AMBIGUOUS_DAY_FRACTION",
-      message: `${durationDays}일은 1일 근무시간 확인 없이 분 단위로 자동 변환하지 않습니다. 사용 분을 직접 확인해 주세요.`,
+      message: `${durationDays}일은 하루 근무시간을 모르면 시간으로 바꾸지 않아요. 사용한 양을 직접 확인해 주세요.`,
     });
   }
 
@@ -331,7 +331,7 @@ export function normalizeEventRow(
     warnings.push({
       code: "HALF_DAY_UNIT",
       message:
-        "반가는 반일(0.5일)로 기록하며, 기관별 근무시간을 가정해 분으로 바꾸지 않았습니다.",
+        "반가는 반일(0.5일)로 기록해요. 기관마다 근무시간이 달라서 시간으로 바꾸지 않았어요.",
     });
   } else if (
     classification.halfDayHint &&
@@ -343,7 +343,7 @@ export function normalizeEventRow(
     warnings.push({
       code: "AMBIGUOUS_HALF_DAY",
       message:
-        "반일 표시는 확인했지만 기관별 근무시간을 가정하지 않기 위해 시간으로 자동 변환하지 않았습니다.",
+        "반일로 확인했어요. 기관마다 근무시간이 달라서 시간으로 바꾸지 않았어요.",
     });
   }
 
@@ -363,7 +363,7 @@ export function normalizeEventRow(
   if (confidence < 0.7) {
     warnings.push({
       code: "LOW_CONFIDENCE",
-      message: "자동 해석 신뢰도가 낮아 사용자 확인이 필요합니다.",
+      message: "자동으로 읽은 값이 확실하지 않아요. 직접 확인해 주세요.",
     });
   }
 

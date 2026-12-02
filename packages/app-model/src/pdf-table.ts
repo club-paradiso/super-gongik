@@ -227,7 +227,7 @@ export function tabularFromPositionedPdfText(
 
   if (!header || header.score <= 0) {
     throw new Error(
-      "PDF에서 복무기록 표 구조를 찾지 못했습니다. 열 인식이 어려운 문서는 원본 형식을 확인해 주세요.",
+      "PDF에서 휴가 내역 표를 찾지 못했어요. 엑셀이나 한글 원본 파일이 있으면 그 파일로 다시 시도해 주세요. 맞는 파일이 없으면 캘린더에서 직접 기록할 수 있어요.",
     );
   }
 

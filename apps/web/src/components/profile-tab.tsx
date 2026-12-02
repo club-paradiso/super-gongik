@@ -56,16 +56,27 @@ const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 /** Proposed only after the user picks daytime commuting (국가공무원 복무규정 제9조①). */
 const PROPOSED_WEEKDAYS = [1, 2, 3, 4, 5];
 
+export type ProfileView = "settings" | "data";
+
+const PROFILE_VIEWS: ReadonlyArray<readonly [ProfileView, string]> = [
+  ["settings", "복무 설정"],
+  ["data", "내 데이터"],
+];
+
 export function ProfileTab({
   data,
   profile,
   ledger,
   store,
+  view,
+  onViewChange,
 }: {
   data: UserData;
   profile: ServiceProfile;
   ledger: LeaveLedger;
   store: UserDataStore;
+  view: ProfileView;
+  onViewChange: (view: ProfileView) => void;
 }) {
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -81,8 +92,28 @@ export function ProfileTab({
 
   return (
     <section className="profile-page" aria-label="내 복무 정보">
-      <CharacterCard profile={profile} />
-      <div className="profile-page__settings">
+      <div
+        aria-label="내 정보 보기"
+        className="segmented segmented--tabs profile-views"
+        role="group"
+      >
+        {PROFILE_VIEWS.map(([key, label]) => (
+          <button
+            aria-pressed={view === key}
+            className={
+              view === key ? "segmented__item is-active" : "segmented__item"
+            }
+            key={key}
+            onClick={() => onViewChange(key)}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* Both views stay mounted: switching never drops unsaved edits. */}
+      <div className="profile-page__settings" hidden={view !== "settings"}>
+        <CharacterCard profile={profile} />
         <SectionHead
           eyebrow="복무 설정"
           id="profile-settings-title"
@@ -98,7 +129,7 @@ export function ProfileTab({
         />
       </div>
 
-      <div className="profile-page__data">
+      <div className="profile-page__data" hidden={view !== "data"}>
         <SectionHead
           eyebrow="데이터"
           id="profile-data-title"
@@ -131,10 +162,6 @@ export function ProfileTab({
           </div>
         </section>
 
-        <StorageStatusPanel data={data} />
-
-        <InstallPanel />
-
         <BackupPanel
           data={data}
           incoming={cloudBackup}
@@ -165,6 +192,10 @@ export function ProfileTab({
         </p>
 
         <RecordImportPanel data={data} store={store} />
+
+        <StorageStatusPanel data={data} />
+
+        <InstallPanel />
 
         <section
           className="profile-danger"

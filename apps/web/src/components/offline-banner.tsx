@@ -25,7 +25,7 @@ export function OfflineBanner() {
 
   return (
     <div className="offline-banner" role="status">
-      오프라인 상태예요. 입력한 정보는 이 기기에 계속 저장됩니다.
+      오프라인 상태예요. 입력한 정보는 이 기기에 계속 저장돼요.
     </div>
   );
 }

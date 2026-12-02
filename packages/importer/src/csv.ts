@@ -102,7 +102,7 @@ export function parseDelimitedText(text: string): TabularAdapterResult {
 
   if (!header) {
     throw new Error(
-      "CSV/TSV에서 개인 복무기록 또는 휴가 잔액 표 머리글을 찾지 못했습니다.",
+      "CSV 파일에서 휴가 내역 표를 찾지 못했어요. 날짜·종류·일수 같은 머리글이 있는지 확인해 주세요.",
     );
   }
 
