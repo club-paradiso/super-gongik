@@ -21,6 +21,21 @@ second and the simulator build in the `ios` job (`macos-15`), and the app unit
 tests (`SuperGongikTests`) plus the screenshot matrix in the `ios-visual-qa`
 job, which creates its own iPhone 16 simulator (see § Simulator screenshot QA).
 
+## Results on branch `ios/polish-2026-12` (2026-12-02, Xcode 26.3, iPhone 16 simulator iOS 26.3)
+
+| Suite                 | Command                                                                 | Result                             |
+| --------------------- | ----------------------------------------------------------------------- | ---------------------------------- |
+| native-core           | `pnpm --filter @super-gongik/native-core test`                          | 9 files, 60 tests pass             |
+| workspace             | `pnpm -r --workspace-concurrency=1 test`                                | all packages pass (web: 8 skipped) |
+| `swift test --jobs 2` | SuperGongikKit                                                          | 83 tests, 18 suites pass           |
+| `xcodebuild test`     | `SuperGongikTests`, unsigned Debug                                      | 37 tests, 13 suites pass           |
+| web                   | `tsc --noEmit`, `eslint src tests --max-warnings=0`, `prettier --check` | pass                               |
+
+Before any change on this branch, `main` `b6050bf` passed `swift test` (83)
+and the unsigned simulator build, so the Swift changes of #129 that were merged
+without a macOS build do compile. (The app-test run on `main` overlapped with
+the first edits of this branch, so it is not counted as evidence for `main`.)
+
 ## Results on `main` `794e489` (2026-10-25, Xcode 26.3, iPhone 16 simulator iOS 26.3)
 
 | Suite                              | Command                                          | Result                                                                                                                                       |
