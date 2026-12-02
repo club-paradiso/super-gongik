@@ -46,7 +46,7 @@ struct BackupExportView: View {
             Button {
                 Task { await prepare() }
             } label: {
-                Label("전체 백업 파일 만들기", systemImage: "square.and.arrow.up")
+                Label("백업 파일 저장하기", systemImage: "square.and.arrow.up")
             }
             .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                           defaultFilename: BackupDocument.fileName(at: .now)) { result in
@@ -67,7 +67,7 @@ struct BackupExportView: View {
         } header: {
             Text("백업")
         } footer: {
-            Text("복무 기록·연가 보정·가져오기 이력까지 모두 담긴 JSON 파일이에요. 웹 슈퍼공익에서도 그대로 복원할 수 있어요. 파일은 암호화되지 않으니 안전한 곳에 보관해 주세요.")
+            Text("기록 전체를 파일 하나로 저장해요. iCloud Drive에 두면 폰을 바꿔도 이 파일로 복원할 수 있고, 웹 슈퍼공익에서도 열 수 있어요. 파일은 암호화되지 않으니 남과 공유하지 마세요.")
         }
     }
 

@@ -86,6 +86,17 @@ final class CloudModel {
     }
 
     var isConfigured: Bool { auth != nil }
+
+    /// Sign-in and sync UI are shown only when sync is switched on
+    /// (SG_CLOUD_SYNC=YES), or to someone already signed in so they can still
+    /// download or delete cloud data and sign out. A paused cloud is not
+    /// advertised; the web follows the same rule (showCloudUi).
+    var showsUI: Bool {
+        guard isConfigured else { return false }
+        if AppConfig.current.cloudSyncEnabled { return true }
+        let phase = view?.state.phase
+        return phase == "SIGNED_IN" || phase == "CODE_SENT"
+    }
     var services: CoreCloudServices? {
         auth.map { SupabaseCloudServices(auth: $0, syncEnabled: AppConfig.current.cloudSyncEnabled) }
     }

@@ -226,7 +226,7 @@ struct OnboardingView: View {
             if step == 0 {
                 Button("백업 파일에서 복원하기") { showingRestore = true }
                     .buttonStyle(SGSecondaryButtonStyle())
-                if model.config.isCloudConfigured {
+                if model.cloud.showsUI {
                     Button("계정으로 로그인") { showingCloud = true }
                         .buttonStyle(SGSecondaryButtonStyle())
                 }
