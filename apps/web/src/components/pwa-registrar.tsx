@@ -3,7 +3,7 @@
 import "@/lib/zod-config";
 
 import { RefreshCw, X } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { captureInstallPrompt } from "@/lib/pwa/install";
 import { reportLoadedAssets } from "@/lib/pwa/loaded-assets";
@@ -15,29 +15,6 @@ import {
 import { hasUnsavedEdits, useHasUnsavedEdits } from "@/lib/unsaved-edits";
 
 const IDLE: UpdateState = { phase: "idle", dismissed: false };
-
-/**
- * The banner's real height, published as `--update-banner-h` so the page can
- * leave room for it (shell.css). Its text wraps differently by width and gets
- * longer while a form has unsaved edits, so a fixed allowance under-reserved
- * on narrow screens and the banner covered 변경 사항 저장.
- */
-function reserveRoomFor(node: HTMLDivElement) {
-  const root = document.documentElement;
-  const publish = () =>
-    root.style.setProperty(
-      "--update-banner-h",
-      `${Math.ceil(node.getBoundingClientRect().height)}px`,
-    );
-  publish();
-  const observer =
-    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
-  observer?.observe(node);
-  return () => {
-    observer?.disconnect();
-    root.style.removeProperty("--update-banner-h");
-  };
-}
 
 function useUpdateState(controller: UpdateController | null) {
   return useSyncExternalStore(
@@ -90,9 +67,40 @@ export function PwaRegistrar() {
   return <UpdateBanner controller={controller} />;
 }
 
+/**
+ * Publishes the banner's real height as --update-banner-h, so the page can
+ * leave exactly that much room under its last control (shell.css). The
+ * banner wraps to more lines on narrow screens and while editing.
+ */
+function useBannerHeightVar() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const publish = () =>
+      root.style.setProperty(
+        "--update-banner-h",
+        `${Math.ceil(element.getBoundingClientRect().height)}px`,
+      );
+    publish();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(publish);
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--update-banner-h");
+    };
+  });
+  return ref;
+}
+
 function UpdateBanner({ controller }: { controller: UpdateController | null }) {
   const state = useUpdateState(controller);
   const editing = useHasUnsavedEdits();
+  const bannerRef = useBannerHeightVar();
 
   if (!controller || state.phase === "idle" || state.dismissed) return null;
 
@@ -109,7 +117,7 @@ function UpdateBanner({ controller }: { controller: UpdateController | null }) {
     <div
       aria-live="polite"
       className="update-banner"
-      ref={reserveRoomFor}
+      ref={bannerRef}
       role="status"
     >
       <RefreshCw aria-hidden="true" className="update-banner__icon" size={18} />
