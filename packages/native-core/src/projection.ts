@@ -13,6 +13,7 @@ import {
   currentPayStepOrdinal,
   deriveAnnualLeaveCredits,
   derivePayBandSchedule,
+  evaluateSickLeaveEffects,
   findAttendanceMonth,
 } from "@super-gongik/rules";
 
@@ -22,6 +23,7 @@ import {
 // both clients show the same hero, leave card and pay card for the same data.
 import { buildHomeModel } from "@super-gongik/app-model/home-model";
 import { homeSetupSteps } from "@super-gongik/app-model/home-setup";
+import { sickLeaveSummary } from "@super-gongik/app-model/sick-leave-summary";
 import { buildAppProjection } from "@super-gongik/app-model/projections";
 import {
   CATEGORY_LABELS,
@@ -118,6 +120,10 @@ export function buildNativeProjection(data: UserData, today: string) {
       attendanceSavedThisMonth:
         findAttendanceMonth(data.attendanceMonths, yearMonthOf(date)) != null,
     }),
+    // 남은 병가 and the 제59조 statements, as the web leave ledger shows them.
+    sickLeave: sickLeaveSummary(
+      evaluateSickLeaveEffects({ profile, events: data.events, today: date }),
+    ),
     leaveText: presentLedger(projection.ledger),
     eventDisplay: Object.fromEntries(
       projection.liveEvents.map((event) => [

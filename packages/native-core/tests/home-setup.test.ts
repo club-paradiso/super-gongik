@@ -61,4 +61,17 @@ describe("native home setup checklist", () => {
     const none = project({ ...base, attendanceMonths: [] }, CALC_03_TODAY);
     expect(none[3]).toMatchObject({ key: "ATTENDANCE", done: false });
   });
+
+  it("carries 남은 병가 from the shared sick-leave summary", () => {
+    const envelope = JSON.parse(
+      runtime.call(
+        "buildNativeProjection",
+        JSON.stringify([calc03Document, CALC_03_TODAY]),
+      ),
+    ) as {
+      value: { sickLeave?: { remainingLabel: string; threshold: number } };
+    };
+    expect(envelope.value.sickLeave?.threshold).toBe(30);
+    expect(envelope.value.sickLeave?.remainingLabel).toMatch(/^\d+(~\d+)?일$/);
+  });
 });

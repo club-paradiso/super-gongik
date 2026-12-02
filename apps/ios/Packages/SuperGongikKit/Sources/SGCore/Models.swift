@@ -155,6 +155,8 @@ public struct Projection: Decodable, Sendable {
     public let home: HomeModel?
     /// 홈 설정 체크리스트 (`homeSetupSteps`, packages/app-model/src/home-setup.ts).
     public let homeSetup: [HomeSetupStep]?
+    /// 남은 병가 and 시행령 제59조 statements (`sickLeaveSummary`).
+    public let sickLeave: SickLeaveSummary?
     public let ledger: LeaveLedger?
     public let leaveText: LeaveText?
     public let compensation: MonthlyCompensation?
@@ -183,6 +185,26 @@ public struct HomeSetupStep: Decodable, Sendable, Equatable, Identifiable {
     public let done: Bool
     public let target: String
     public var id: String { key }
+}
+
+/// `SickLeaveSummary` from `packages/app-model/src/sick-leave-summary.ts`.
+/// `remaining` is how many more 공무 외 병가 days still count as service
+/// under 병역법 시행령 제59조② (30 days in total), not an entitlement.
+public struct SickLeaveSummary: Decodable, Sendable, Equatable {
+    public struct Interval: Decodable, Sendable, Equatable {
+        public let min: Double
+        public let max: Double
+    }
+
+    public let remaining: Interval
+    public let remainingLabel: String
+    public let usedLabel: String
+    public let threshold: Int
+    public let uncertain: Bool
+    public let bonusText: String
+    public let serviceText: String?
+    public let footnote: String
+    public let basis: String
 }
 
 /// `HomeModel` from `packages/app-model/src/home-model.ts`.
