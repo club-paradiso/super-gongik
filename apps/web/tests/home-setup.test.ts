@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { homeSetupSteps } from "../src/lib/home-setup";
+import { homeSetupSteps } from "@super-gongik/app-model/home-setup";
 
 describe("homeSetupSteps", () => {
   it("lists every missing answer for a fresh profile", () => {

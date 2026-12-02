@@ -23,7 +23,16 @@ struct TodayView: View {
     /// A record opened from the 홈 agenda (same editor as 캘린더).
     @State private var editingEvent: ServiceEvent?
     @State private var scroll = ScrollPosition(edge: .top)
+    /// 복무 설정 opened from the setup checklist, at the item's section.
+    @State private var setupSection: SetupSection?
+    /// 이번 달 근무일 확인 opened from the setup checklist.
+    @State private var showingAttendance = false
     @Environment(\.tabReselect) private var reselect
+
+    struct SetupSection: Identifiable {
+        let section: ProfileEditView.Section
+        var id: String { section.rawValue }
+    }
 
     init(openTab: @escaping (AppTab) -> Void, showsLedgerInitially: Bool = false) {
         self.openTab = openTab
@@ -38,6 +47,11 @@ struct TodayView: View {
                     // phase → D-day → progress → discharge date → next
                     // milestone → leave → compensation → agenda → actions;
                     // master synthesis lifts the actions under the hero.
+                    // Same rule as the web home: the checklist shows while in
+                    // service and something is still unanswered.
+                    let setup = projection.homeSetup ?? []
+                    let showsSetup = !home.completed && home.hero.phase == "IN_SERVICE"
+                        && setup.contains { !$0.done }
                     VStack(alignment: .leading, spacing: 0) {
                         AppHeader(hero: home.hero, openProfile: { openTab(.profile) })
                             .padding(.horizontal, SGSpacing.gutter)
@@ -57,6 +71,9 @@ struct TodayView: View {
                                     })
                                     .padding(.top, -SGSpacing.sm)
                             }
+                            if showsSetup {
+                                SetupChecklist(steps: setup, readOnly: model.isReadOnly, open: openSetup)
+                            }
                             // What is happening today or next comes before the
                             // status ledger: after the actions, the agenda is the
                             // first thing a day-to-day visit needs (IOS-06).
@@ -64,7 +81,7 @@ struct TodayView: View {
                                           openEvent: { editingEvent = $0 })
                                 .padding(.top, home.completed ? SGSpacing.md : 0)
                             if !home.completed {
-                                LedgerGrid(home: home, projection: projection,
+                                LedgerGrid(home: home, projection: projection, setupShown: showsSetup,
                                            openLedger: { showingLedger = true },
                                            openPay: { openTab(.pay) },
                                            openCalendar: { openTab(.calendar) })
@@ -112,6 +129,30 @@ struct TodayView: View {
             }
             .sheet(item: $editingEvent) { event in
                 EventEditorSheet(event: event, initialDate: event.startDate)
+            }
+            .sheet(item: $setupSection) { item in
+                NavigationStack { ProfileEditView(focus: item.section) }
+            }
+            .sheet(isPresented: $showingAttendance) {
+                NavigationStack { AttendanceEditorView(month: model.today) }
+            }
+        }
+    }
+
+    /// Routes a checklist item to the screen that takes its answer: the
+    /// profile section, 연가 내역, or this month's 근무일 확인 (the same
+    /// editor 급여 opens).
+    private func openSetup(_ step: HomeSetupStep) {
+        switch step.key {
+        case "PRIOR_SERVICE": setupSection = SetupSection(section: .priorService)
+        case "COMMUTE": setupSection = SetupSection(section: .transport)
+        case "LEAVE_GRANT": showingLedger = true
+        case "ATTENDANCE": showingAttendance = true
+        default:
+            switch step.target {
+            case "LEDGER": showingLedger = true
+            case "MONEY": openTab(.pay)
+            default: setupSection = SetupSection(section: .period)
             }
         }
     }
@@ -878,6 +919,9 @@ private struct CodexSectionHeader<Trailing: View>: View {
 private struct LedgerGrid: View {
     let home: HomeModel
     let projection: Projection
+    /// The setup checklist above already says what is missing: the tiles
+    /// do not repeat the request (web `HomeStats` `setupShown`).
+    var setupShown = false
     let openLedger: () -> Void
     let openPay: () -> Void
     let openCalendar: () -> Void
@@ -907,7 +951,7 @@ private struct LedgerGrid: View {
             switch leave.kind {
             case "READY": TileValue(text: leave.remaining ?? "–")
             case "BEFORE_SERVICE": TileValue(text: "소집 후", emphasis: .muted)
-            default: TileValue(text: "확인 필요", emphasis: .attention)
+            default: TileValue(text: "확인 필요", emphasis: setupShown ? .muted : .attention)
             }
         } footer: {
             if leave.kind == "READY", let granted {
@@ -916,6 +960,8 @@ private struct LedgerGrid: View {
                 if let fraction { LeaveRemainingBar(fraction: fraction) }
                 TileFooter(leading: "부여 \(granted)", trailing: fraction
                     .map { "\(Int(($0 * 100).rounded()))% 남음" })
+            } else if leave.kind == "NEEDS_CONFIRMATION" && setupShown {
+                TileFooter(leading: Self.seeChecklist, trailing: nil)
             } else {
                 TileFooter(leading: leave.caption, trailing: nil)
             }
@@ -935,15 +981,18 @@ private struct LedgerGrid: View {
             switch pay.kind {
             case "TOTAL", "BASE_ONLY":
                 TileValue(text: KoreanNumber.grouped(Int((pay.amount ?? 0).rounded())), unit: "원", size: 21)
-            case "PENDING": TileValue(text: "확인 필요", emphasis: .attention)
+            case "PENDING": TileValue(text: "확인 필요", emphasis: setupShown ? .muted : .attention)
             default: TileValue(text: home.hero.phase == "PRE_SERVICE" ? "소집 후" : "—", emphasis: .muted)
             }
         } footer: {
             // The band ("상병 상당 3호봉") when known; the badge already says
             // 기본 보수만, and 급여 has the full caption.
-            TileFooter(leading: pay.band ?? pay.caption, trailing: nil)
+            TileFooter(leading: pay.kind == "PENDING" && setupShown ? Self.seeChecklist : (pay.band ?? pay.caption),
+                       trailing: nil)
         }
     }
+
+    static let seeChecklist = "위 목록을 채우면 보여요"
 
     private var progressTile: some View {
         let hero = home.hero
@@ -970,6 +1019,93 @@ private struct LedgerGrid: View {
             TileFooter(leading: (next?.date ?? projection.profile?.expectedDischargeDate).map(Formatters.dottedDateWithWeekday) ?? "",
                        trailing: nil)
         }
+    }
+}
+
+/// 홈 설정 체크리스트 (web `SetupChecklist`): each missing answer once, with
+/// the screen that takes it. Done items stay listed, checked and struck
+/// through, so the count reads as progress. Which items are done is the
+/// core's decision (`homeSetupSteps`); this view only draws it.
+private struct SetupChecklist: View {
+    let steps: [HomeSetupStep]
+    let readOnly: Bool
+    let open: (HomeSetupStep) -> Void
+
+    var body: some View {
+        let done = steps.filter(\.done).count
+        SGCard {
+            VStack(alignment: .leading, spacing: SGSpacing.sm) {
+                HStack(alignment: .firstTextBaseline, spacing: SGSpacing.xs) {
+                    Text("이것만 채우면 연가·급여가 보여요")
+                        .font(SGTypography.title3)
+                        .foregroundStyle(.sg(SGColor.textPrimary))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: SGSpacing.xs)
+                    Text("\(done)/\(steps.count)")
+                        .font(SGTypography.label)
+                        .monospacedDigit()
+                        .foregroundStyle(.sg(SGColor.accent))
+                        .accessibilityLabel("\(steps.count)개 중 \(done)개 완료")
+                }
+                VStack(spacing: 0) {
+                    ForEach(steps) { step in
+                        row(step)
+                        if step.id != steps.last?.id {
+                            Divider().overlay(.sg(SGColor.border))
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("home.setupChecklist")
+    }
+
+    @ViewBuilder
+    private func row(_ step: HomeSetupStep) -> some View {
+        Button { open(step) } label: {
+            HStack(alignment: .center, spacing: SGSpacing.sm) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(.sg(step.done ? SGColor.success : SGColor.border), lineWidth: 1.5)
+                        .background(Circle().fill(.sg(step.done ? SGColor.success : SGColor.surface)))
+                    if step.done {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundStyle(.sg(SGColor.surface))
+                    }
+                }
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(step.label)
+                        .font(SGTypography.label)
+                        .strikethrough(step.done)
+                        .foregroundStyle(.sg(step.done ? SGColor.textTertiary : SGColor.textPrimary))
+                    if !step.done {
+                        Text(step.detail)
+                            .font(SGTypography.caption)
+                            .foregroundStyle(.sg(SGColor.textSecondary))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !step.done {
+                    Image(systemName: "chevron.right")
+                        .font(SGTypography.caption)
+                        .foregroundStyle(.sg(SGColor.textTertiary))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.vertical, SGSpacing.xs)
+            .frame(minHeight: SGSpacing.minimumHitTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(step.done || readOnly)
+        .accessibilityLabel(step.done ? "\(step.label), 완료" : step.label)
+        .accessibilityHint(step.done ? "" : step.detail)
+        .accessibilityIdentifier("home.setup.\(step.key)")
     }
 }
 

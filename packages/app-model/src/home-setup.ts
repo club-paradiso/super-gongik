@@ -11,6 +11,8 @@ import type { ServiceProfile } from "@super-gongik/domain";
  * - ATTENDANCE: 중식비·교통비 day counts need this month's 근무일 확인.
  *
  * Nothing here computes a figure; it only lists what is still missing.
+ * Shared by the web home and the native client (through sg-core.js), so both
+ * show the same four items with the same completion rules.
  */
 export type HomeSetupKey =
   "PRIOR_SERVICE" | "COMMUTE" | "LEAVE_GRANT" | "ATTENDANCE";

@@ -7,11 +7,13 @@ import {
   type LeaveLedger,
   type LeaveQuantity,
   type UserData,
+  yearMonthOf,
 } from "@super-gongik/domain";
 import {
   currentPayStepOrdinal,
   deriveAnnualLeaveCredits,
   derivePayBandSchedule,
+  findAttendanceMonth,
 } from "@super-gongik/rules";
 
 // The web home model and projection glue are pure modules with no React or
@@ -19,6 +21,7 @@ import {
 // re-implementing their phase, milestone and pay-card decisions in Swift, so
 // both clients show the same hero, leave card and pay card for the same data.
 import { buildHomeModel } from "@super-gongik/app-model/home-model";
+import { homeSetupSteps } from "@super-gongik/app-model/home-setup";
 import { buildAppProjection } from "@super-gongik/app-model/projections";
 import {
   CATEGORY_LABELS,
@@ -102,11 +105,19 @@ export function buildNativeProjection(data: UserData, today: string) {
 
   const projection = buildAppProjection(data, profile, date);
   const payBands = derivePayBandSchedule(profile, date);
+  const home = buildHomeModel(profile, projection, date);
   return {
     today: date,
     profile,
     ...projection,
-    home: buildHomeModel(profile, projection, date),
+    home,
+    // Same inputs as the web home's setup checklist (service-app.tsx).
+    homeSetup: homeSetupSteps({
+      profile,
+      leaveNeedsConfirmation: home.leave.kind === "NEEDS_CONFIRMATION",
+      attendanceSavedThisMonth:
+        findAttendanceMonth(data.attendanceMonths, yearMonthOf(date)) != null,
+    }),
     leaveText: presentLedger(projection.ledger),
     eventDisplay: Object.fromEntries(
       projection.liveEvents.map((event) => [

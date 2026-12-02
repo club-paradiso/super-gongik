@@ -153,6 +153,8 @@ public struct Projection: Decodable, Sendable {
     public let profile: ServiceProfile?
     public let progress: ServiceProgress?
     public let home: HomeModel?
+    /// 홈 설정 체크리스트 (`homeSetupSteps`, packages/app-model/src/home-setup.ts).
+    public let homeSetup: [HomeSetupStep]?
     public let ledger: LeaveLedger?
     public let leaveText: LeaveText?
     public let compensation: MonthlyCompensation?
@@ -169,6 +171,18 @@ public struct EventDisplay: Decodable, Sendable, Equatable {
     public let categoryLabel: String
     public let label: String
     public let timing: String
+}
+
+/// One item of the home setup checklist, from
+/// `packages/app-model/src/home-setup.ts`. The core decides `done`; the app
+/// only renders it and routes `target` (SETTINGS, LEDGER, MONEY).
+public struct HomeSetupStep: Decodable, Sendable, Equatable, Identifiable {
+    public let key: String
+    public let label: String
+    public let detail: String
+    public let done: Bool
+    public let target: String
+    public var id: String { key }
 }
 
 /// `HomeModel` from `packages/app-model/src/home-model.ts`.

@@ -174,20 +174,20 @@ struct AttendanceEditorView: View {
                     } header: {
                         Text("기본 보수 미지급 날짜")
                     } footer: {
-                        Text("복무중단·복무이탈·연가 초과 결근·보수 미지급 병가처럼 기본 보수를 받지 않는 날짜만 표시하세요. 중식비·교통비 판단과는 별개예요."
+                        Text("복무중단·복무이탈·연가 초과 결근·보수 미지급 병가처럼 기본 보수를 받지 않는 날짜만 표시해 주세요. 중식비·교통비 판단과는 별개예요."
                              + (editor.derivedNonPayableDates.isEmpty ? "" : " 복무 기록에서 \(editor.derivedNonPayableDates.count)일을 자동 도출했어요. 자동 도출 날짜는 원본 복무 기록을 수정해야 바뀌어요."))
                     }
 
                     Section {
                         Picker("기본 보수 끝수 처리", selection: $rounding) {
-                            Text("아직 확인하지 않음").tag("")
+                            Text("아직 확인 안 했어요").tag("")
                             Text("국고금 관리법 제47조 적용 확인 (10원 미만 버림)").tag("NATIONAL_TREASURY_ARTICLE_47")
                             Text("기관에서 10원 미만 절사 적용을 직접 확인").tag("INSTITUTION_CONFIRMED_TRUNCATE_SUB_10")
                             Text("기관이 다른 방식 사용 / 정확한 방식 미확인").tag("INSTITUTION_OTHER_OR_UNKNOWN")
                         }
                         .pickerStyle(.navigationLink)
                     } footer: {
-                        Text("국가기관 이름만 보고 자동 선택하지 않아요. 지급 회계 기준을 실제로 확인한 경우에만 선택하세요.")
+                        Text("국가기관 이름만 보고 자동 선택하지 않아요. 지급 회계 기준을 실제로 확인했을 때만 골라 주세요.")
                     }
 
                     if let message {

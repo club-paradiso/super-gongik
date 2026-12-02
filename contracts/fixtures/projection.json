@@ -1106,6 +1106,36 @@
             ],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -2309,6 +2339,36 @@
             ],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": true,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -3412,6 +3472,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -4436,6 +4526,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -5456,6 +5576,36 @@
             "upcoming": [],
             "completed": true
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -6476,6 +6626,36 @@
             "upcoming": [],
             "completed": true
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -7683,6 +7863,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -9151,6 +9361,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -10573,6 +10813,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": false,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": true,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": false,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
@@ -11652,6 +11922,36 @@
             "upcoming": [],
             "completed": false
           },
+          "homeSetup": [
+            {
+              "key": "PRIOR_SERVICE",
+              "label": "이전 복무 경력",
+              "detail": "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "COMMUTE",
+              "label": "1일 교통비",
+              "detail": "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+              "done": true,
+              "target": "SETTINGS"
+            },
+            {
+              "key": "LEAVE_GRANT",
+              "label": "연가 부여 일수",
+              "detail": "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+              "done": false,
+              "target": "LEDGER"
+            },
+            {
+              "key": "ATTENDANCE",
+              "label": "이번 달 근무일",
+              "detail": "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+              "done": true,
+              "target": "MONEY"
+            }
+          ],
           "leaveText": {
             "credits": [
               {
