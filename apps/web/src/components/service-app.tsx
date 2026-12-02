@@ -20,7 +20,7 @@ import {
   yearMonthOf,
 } from "@super-gongik/domain";
 import { findAttendanceMonth } from "@super-gongik/rules";
-import { homeSetupSteps } from "@/lib/home-setup";
+import { homeSetupSteps } from "@super-gongik/app-model/home-setup";
 
 import { CalendarTab, type CalendarView } from "@/components/calendar-tab";
 import { PrivacyLine, SyncStatusChip } from "@/components/cloud-sync-panel";

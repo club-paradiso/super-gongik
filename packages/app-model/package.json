@@ -8,6 +8,7 @@
     "./event-display": "./src/event-display.ts",
     "./event-form": "./src/event-form.ts",
     "./home-model": "./src/home-model.ts",
+    "./home-setup": "./src/home-setup.ts",
     "./import-model": "./src/import-model.ts",
     "./live-service-progress": "./src/live-service-progress.ts",
     "./money-model": "./src/money-model.ts",

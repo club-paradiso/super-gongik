@@ -17,7 +17,7 @@ import { memo, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorldEyebrow } from "@/components/ui/world-eyebrow";
-import type { HomeSetupStep } from "@/lib/home-setup";
+import type { HomeSetupStep } from "@super-gongik/app-model/home-setup";
 
 import {
   compareDateOnly,

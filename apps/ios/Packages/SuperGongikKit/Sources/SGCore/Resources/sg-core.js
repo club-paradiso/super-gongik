@@ -21778,6 +21778,41 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../app-model/src/home-setup.ts
+	function homeSetupSteps(input) {
+		return [
+			{
+				key: "PRIOR_SERVICE",
+				label: "이전 복무 경력",
+				detail: "현역 등 이전 복무가 있는지 알려 주면 보수 등급이 정해져요.",
+				done: input.profile.priorServiceCredit != null,
+				target: "SETTINGS"
+			},
+			{
+				key: "COMMUTE",
+				label: "1일 교통비",
+				detail: "출퇴근 왕복 요금을 넣으면 교통비를 계산해요.",
+				done: input.profile.defaultCommuteCost != null,
+				target: "SETTINGS"
+			},
+			{
+				key: "LEAVE_GRANT",
+				label: "연가 부여 일수",
+				detail: "기관에서 받은 일수를 확인하면 남은 연가가 보여요.",
+				done: !input.leaveNeedsConfirmation,
+				target: "LEDGER"
+			},
+			{
+				key: "ATTENDANCE",
+				label: "이번 달 근무일",
+				detail: "쉬는 날을 확인하고 저장하면 식비·교통비 일수를 세요.",
+				done: input.attendanceSavedThisMonth,
+				target: "MONEY"
+			}
+		];
+	}
+
+//#endregion
 //#region ../app-model/src/event-display.ts
 	const EVENT_CATEGORY = {
 		ANNUAL_LEAVE: "leave",
@@ -21917,11 +21952,17 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		};
 		const projection = buildAppProjection(data, profile, date);
 		const payBands = derivePayBandSchedule(profile, date);
+		const home = buildHomeModel(profile, projection, date);
 		return {
 			today: date,
 			profile,
 			...projection,
-			home: buildHomeModel(profile, projection, date),
+			home,
+			homeSetup: homeSetupSteps({
+				profile,
+				leaveNeedsConfirmation: home.leave.kind === "NEEDS_CONFIRMATION",
+				attendanceSavedThisMonth: findAttendanceMonth(data.attendanceMonths, yearMonthOf(date)) != null
+			}),
 			leaveText: presentLedger(projection.ledger),
 			eventDisplay: Object.fromEntries(projection.liveEvents.map((event) => [event.id, {
 				category: EVENT_CATEGORY[event.eventType],
