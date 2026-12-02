@@ -265,8 +265,6 @@ struct ProfileEditView: View {
                     fold(.display, summary: draft.live ? "초 단위 진행률 켬" : "초 단위 진행률 끔") {
                         Toggle("초 단위 진행률", isOn: $draft.live)
                     }
-                } header: {
-                    Text("화면 설정")
                 } footer: {
                     if expanded.contains(.display) {
                         Text("켜면 오늘 화면이 열려 있는 동안 1초마다 남은 시간과 복무율을 갱신해요. 위젯은 이렇게 자주 갱신되지 않아요.")
@@ -348,8 +346,6 @@ struct ProfileEditView: View {
                     .autocorrectionDisabled()
                 institutionResult
             }
-        } header: {
-            Text("복무기관")
         } footer: {
             if expanded.contains(.institution) {
                 Text("기관명을 넣으면 등록된 공식 자료에서 중식비·교통비 기준을 찾아 보여 드려요. 확인하고 저장해야 반영돼요.")
@@ -373,8 +369,6 @@ struct ProfileEditView: View {
                     }
                 }
             }
-        } header: {
-            Text("중식비")
         } footer: {
             if expanded.contains(.meal) {
                 Text(customMeal
@@ -401,8 +395,6 @@ struct ProfileEditView: View {
                         .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textTertiary))
                 }
             }
-        } header: {
-            Text("교통비")
         } footer: {
             if expanded.contains(.transport) {
                 Text("한 번만 정해 두면 매달 자동으로 계산해요. 걸어서 다니면 0원을 넣어 주세요. 병무청 기준은 시내버스 왕복 현금요금이고, 환승·지하철 장거리는 교통카드 실비예요.")
@@ -632,8 +624,10 @@ struct ProfileEditView: View {
         EditorDismissGuard.needsConfirmation(original: original, current: draft, saved: saved)
     }
 
-    /// One summary row that opens the section's rows in place. Folding is
-    /// presentation only: the draft, validation and save are unchanged.
+    /// One summary row that opens the section's rows in place; its label is
+    /// the section name, so folded sections carry no separate header.
+    /// Folding is presentation only: the draft, validation and save are
+    /// unchanged.
     @ViewBuilder
     private func fold<Content: View>(_ section: Section, summary: String,
                                      @ViewBuilder content: () -> Content) -> some View {
