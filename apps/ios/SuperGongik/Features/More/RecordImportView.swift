@@ -75,7 +75,7 @@ struct RecordImportView: View {
                         Label(result == nil ? "파일 선택 (PDF·CSV·TSV)" : "다른 파일 선택", systemImage: "doc.badge.plus")
                     }
                 } footer: {
-                    Text("기관에서 받은 복무상황 PDF나 CSV·TSV 파일을 선택하세요. 글자가 들어 있는 PDF는 표를 바로 읽어요. 미리보기에서 확인한 행만 저장해요. 스캔한 PDF와 XLSX·HWP는 아직 웹 슈퍼공익에서 가져올 수 있어요.")
+                    Text("기관에서 받은 휴가 사용 내역 파일(PDF·CSV)로 기록을 채워요. 미리보기에서 확인한 행만 저장해요. 사진으로 된 PDF, 엑셀, 한글 파일은 아직 웹 슈퍼공익에서만 읽을 수 있어요.")
                 }
 
                 if let result {
@@ -155,7 +155,7 @@ struct RecordImportView: View {
         }
         Section("가져올 복무 기록 \(usable.count)행 · 선택 \(accepted.count)") {
             if usable.isEmpty {
-                Text("가져올 복무 기록을 찾지 못했어요. 날짜·복무상황 열이 있는 파일인지 확인해 주세요.")
+                Text("가져올 휴가 기록을 찾지 못했어요. 날짜·종류 열이 있는 파일인지 확인해 주세요. 맞는 파일이 없으면 캘린더에서 직접 입력할 수 있어요.")
                     .font(SGTypography.body).foregroundStyle(.sg(SGColor.textSecondary))
             }
             ForEach(usable) { row in
@@ -339,7 +339,7 @@ struct CSVExportSection: View {
                 Text(failure).font(SGTypography.caption).foregroundStyle(.sg(SGColor.danger))
             }
         } footer: {
-            Text("표 계산 앱에서 열어 볼 수 있는 파일이에요. 복원에는 전체 백업(JSON)을 쓰세요.")
+            Text("표 계산 앱에서 열어 볼 수 있는 파일이에요. 복원에는 백업 파일을 쓰세요.")
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText,
                       defaultFilename: fileName) { result in

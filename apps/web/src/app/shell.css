@@ -755,3 +755,23 @@ body > .storage-notice {
     padding-inline: 24px;
   }
 }
+
+/* While the update offer is showing, the page gets room to scroll its last
+   controls (a save button) above it: the banner never hides an action. */
+body:has(.update-banner) .app-main {
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 112px);
+}
+
+@media (max-width: 959px) {
+  html:has(.update-banner) {
+    scroll-padding-bottom: calc(
+      var(--tabbar-h) + env(safe-area-inset-bottom) + 96px
+    );
+  }
+}
+
+@media (min-width: 960px) {
+  body:has(.update-banner) .app-main {
+    padding-bottom: 120px;
+  }
+}

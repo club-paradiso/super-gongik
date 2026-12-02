@@ -160,13 +160,30 @@ async function run(browser, width, scheme) {
     }
   }
   // The real saved preference, not a mocked switch, controls mounting.
+  // 화면 설정 is a folded group: open it the way a person would.
+  const display = page.locator("details.settings-group--fold", {
+    has: page.locator(".settings-group__title", { hasText: "화면 설정" }),
+  });
+  const openDisplay = async () => {
+    if ((await display.count()) && !(await display.evaluate((el) => el.open)))
+      await display.locator("summary").click();
+  };
+  await openDisplay();
+  // The update banner can sit over the bottom of the screen; a person
+  // scrolls the button into the middle first, and the page leaves room for it.
+  const save = async () => {
+    const button = page.getByRole("button", {
+      name: "변경 사항 저장",
+      exact: true,
+    });
+    await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await button.click();
+  };
   const checkbox = page.getByRole("checkbox", {
     name: "D-day와 복무율을 초 단위로 실시간 표시",
   });
   await checkbox.uncheck();
-  await page
-    .getByRole("button", { name: "변경 사항 저장", exact: true })
-    .click();
+  await save();
   await page.getByText("이 기기에 저장했어요.", { exact: true }).waitFor();
   await page.reload();
   await page.locator('.hero__readout[data-live="false"]').waitFor();
@@ -175,10 +192,9 @@ async function run(browser, width, scheme) {
   await page.clock.runFor(3000);
   assert.equal(await page.locator(".hero__percent").textContent(), frozen);
   await openTab(page, width, "내 정보");
+  await openDisplay();
   await checkbox.check();
-  await page
-    .getByRole("button", { name: "변경 사항 저장", exact: true })
-    .click();
+  await save();
   await page.getByText("이 기기에 저장했어요.", { exact: true }).waitFor();
   await page.reload();
   await page.locator('.hero__readout[data-live="true"]').waitFor();

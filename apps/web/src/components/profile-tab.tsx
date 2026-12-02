@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LockKeyhole, MapPin, TriangleAlert } from "lucide-react";
+import { ChevronDown, LockKeyhole, MapPin, TriangleAlert } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 
 import {
@@ -569,6 +569,38 @@ function ProfileForm({
       );
   }
 
+  const workSummary = [
+    workPattern ? WORK_PATTERN_LABELS[workPattern] : "복무형태 미정",
+    workPattern === "WEEKDAY_DAYTIME" && weekdays.length
+      ? weekdaySummary(weekdays)
+      : null,
+    workdayStartTime && workdayEndTime
+      ? `${workdayStartTime}~${workdayEndTime}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const paySummary = [
+    institutionName.trim() || "기관 미입력",
+    commuteCost === ""
+      ? "교통비 미입력"
+      : `교통비 ${Number(commuteCost).toLocaleString("ko-KR")}원`,
+    prior === "" ? "이전 경력 미정" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const displaySummary = liveProgressEnabled
+    ? "테마 · 초 단위 실시간 표시 켜짐"
+    : "테마 · 홈에 보여 줄 값";
+
+  /** Native validation cannot focus a field inside a closed group. */
+  function openInvalidGroups(form: HTMLFormElement | null) {
+    form?.querySelectorAll(":invalid").forEach((field) => {
+      const group = field.closest("details");
+      if (group) group.open = true;
+    });
+  }
+
   return (
     <form
       className="profile-form"
@@ -621,7 +653,11 @@ function ProfileForm({
           </label>
         </SettingsGroup>
 
-        <SettingsGroup title="근무 조건">
+        <SettingsGroup
+          defaultOpen={!profile.workPattern}
+          summary={workSummary}
+          title="근무 조건"
+        >
           <div className="form-field">
             <span>1일 근무시간</span>
             <div className="unit-row">
@@ -738,7 +774,7 @@ function ProfileForm({
       </div>
 
       <div className="profile-form__column">
-        <SettingsGroup title="화면 설정">
+        <SettingsGroup summary={displaySummary} title="화면 설정">
           <ThemeChoice />
           <div className="setting-toggle">
             <label className="check-row setting-toggle__row">
@@ -786,7 +822,11 @@ function ProfileForm({
           </fieldset>
         </SettingsGroup>
 
-        <SettingsGroup title="보수 계산 기준">
+        <SettingsGroup
+          defaultOpen={!profile.priorServiceCredit}
+          summary={paySummary}
+          title="보수 계산 기준"
+        >
           <fieldset className="form-field choice-field choice-field--tiles choice-field--inline">
             <legend>이전 복무 경력(현역 등)이 보수 등급에 인정되나요?</legend>
             {(
@@ -1117,7 +1157,11 @@ function ProfileForm({
         </p>
       ) : null}
       <div className="profile-form__submit">
-        <Button size="large" type="submit">
+        <Button
+          onClick={(event) => openInvalidGroups(event.currentTarget.form)}
+          size="large"
+          type="submit"
+        >
           변경 사항 저장
         </Button>
       </div>
@@ -1211,17 +1255,59 @@ function ThemeChoice() {
   );
 }
 
+/**
+ * A settings block. With `summary` it folds: closed, it shows one line of
+ * what is saved; it starts open when something in it still needs an answer
+ * (`defaultOpen`). Without `summary` it is always open.
+ */
 function SettingsGroup({
   title,
+  summary,
+  defaultOpen = false,
   children,
 }: {
   title: string;
+  summary?: string;
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
+  if (summary === undefined) {
+    return (
+      <section className="settings-group">
+        <h3 className="settings-group__title">{title}</h3>
+        <div className="settings-card">{children}</div>
+      </section>
+    );
+  }
   return (
-    <section className="settings-group">
-      <h3 className="settings-group__title">{title}</h3>
+    <details className="settings-group settings-group--fold" open={defaultOpen}>
+      <summary className="settings-group__summary">
+        <h3 className="settings-group__title">{title}</h3>
+        <span className="settings-group__value">{summary}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className="settings-group__chevron"
+          size={18}
+        />
+      </summary>
       <div className="settings-card">{children}</div>
-    </section>
+    </details>
   );
+}
+
+const WORK_PATTERN_LABELS: Record<string, string> = {
+  WEEKDAY_DAYTIME: "주간 출퇴근",
+  NIGHT_SHIFT_ROTATION: "주·야간 교대",
+  RESIDENTIAL: "합숙 근무",
+  OTHER: "그 밖의 형태",
+};
+
+function weekdaySummary(days: number[]): string {
+  const key = [...days].sort().join();
+  if (key === "1,2,3,4,5") return "월~금";
+  return days
+    .slice()
+    .sort()
+    .map((day) => WEEKDAY_LABELS[day])
+    .join("·");
 }

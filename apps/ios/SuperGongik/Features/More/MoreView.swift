@@ -133,7 +133,7 @@ struct MoreView: View {
                         NavigationLink {
                             DataSettingsView()
                         } label: {
-                            hubRow("데이터", detail: model.cloud.isConfigured ? (model.cloud.view?.label.text ?? "로컬 전용") : "이 기기",
+                            hubRow("데이터", detail: model.cloud.showsUI ? (model.cloud.view?.label.text ?? "로컬 전용") : "이 기기",
                                    symbol: "externaldrive")
                         }
                         NavigationLink {
@@ -501,7 +501,7 @@ struct DataSettingsView: View {
 
             Section {
                 LabeledContent { Text("이 기기") } label: { Label("저장 위치", systemImage: "internaldrive") }
-                if model.cloud.isConfigured {
+                if model.cloud.showsUI {
                     NavigationLink {
                         CloudSyncView()
                     } label: {
@@ -511,9 +511,9 @@ struct DataSettingsView: View {
             } header: {
                 header("저장", world: "DATA ARCHIVE")
             } footer: {
-                Text(model.cloud.isConfigured
+                Text(model.cloud.showsUI
                      ? "기록은 이 기기에 먼저 저장돼요. 로그인하고 동기화를 켜야만 클라우드에 올라가요. 로그인하지 않으면 네트워크를 쓰지 않아요."
-                     : "모든 기록은 이 기기에만 저장돼요. 기기를 바꿀 때는 백업 파일로 옮겨 주세요.")
+                     : "모든 기록은 이 기기에만 저장돼요. 폰을 바꿀 때는 백업 파일로 옮겨 주세요.")
             }
                 Section("데이터 지우기") {
                     NavigationLink {

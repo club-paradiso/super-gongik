@@ -156,6 +156,71 @@
   letter-spacing: -0.01em;
 }
 
+/* Folding group: closed, the summary is one tappable card that says what is
+   saved; open, it becomes the group's heading row. */
+.settings-group__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 56px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: 12px 16px;
+  box-shadow: var(--profile-card-shadow, var(--shadow-sm));
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings-group__summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The base details chevron is replaced by the icon in the summary. */
+details.settings-group--fold > .settings-group__summary::after {
+  content: none;
+}
+
+.settings-group__summary .settings-group__title {
+  padding: 0;
+}
+
+.settings-group__value {
+  grid-column: 1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-group__chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--text-tertiary);
+  transition: transform 160ms ease;
+}
+
+.settings-group--fold[open] .settings-group__chevron {
+  transform: rotate(180deg);
+}
+
+.settings-group--fold[open] .settings-group__value {
+  display: none;
+}
+
+.settings-group__summary:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent-primary));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-group__chevron {
+    transition: none;
+  }
+}
+
 /* List-style rows: each direct child is a row divided by a hairline. */
 .profile-page .settings-card {
   gap: 0;
