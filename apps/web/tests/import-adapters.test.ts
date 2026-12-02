@@ -144,7 +144,7 @@ describe("HWP/HWPX table reconstruction", () => {
 | 21개월 | 소집된 날부터 1년 이내 15일 / 1년 초과 13일 |`,
         "HWP",
       ),
-    ).toThrow(/규정표|사용기록/);
+    ).toThrow(/규정 안내문이 아니라 내 휴가 사용 내역/);
   });
 });
 
@@ -372,6 +372,6 @@ describe("PDF table reconstruction", () => {
         { page: 1, x: 10, y: 700, text: "복무 확인서" },
         { page: 1, x: 10, y: 680, text: "아무 표도 없음" },
       ]),
-    ).toThrow(/표 구조/);
+    ).toThrow(/휴가 내역 표를 찾지 못했어요/);
   });
 });

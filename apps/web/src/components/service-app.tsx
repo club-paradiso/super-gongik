@@ -25,7 +25,7 @@ import { HomeTab, serviceStateLabel } from "@/components/home-tab";
 import { InstallHint } from "@/components/install-guide";
 import { MoneyTab } from "@/components/money-tab";
 import { Onboarding } from "@/components/onboarding";
-import { ProfileTab } from "@/components/profile-tab";
+import { ProfileTab, type ProfileView } from "@/components/profile-tab";
 import { RecoveryScreen } from "@/components/recovery-screen";
 import { StorageHealthNotice } from "@/components/storage-health";
 import { StorageNotice } from "@/components/storage-notice";
@@ -146,6 +146,7 @@ function Dashboard({
 }) {
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [calendarView, setCalendarView] = useState<CalendarView>("month");
+  const [profileView, setProfileView] = useState<ProfileView>("settings");
   // Opening the calendar straight into a new record (home quick action).
   const [createOnOpen, setCreateOnOpen] = useState<DateOnly | null>(null);
   const today = useSeoulToday();
@@ -164,8 +165,14 @@ function Dashboard({
     setActiveTab(tab);
   }
 
-  function openProfileSection(find: () => Element | null | undefined) {
+  function openProfile(view: ProfileView = "settings") {
+    setProfileView(view);
     selectTab("profile");
+  }
+
+  /** Every deep link here targets a 내 데이터 section. */
+  function openProfileSection(find: () => Element | null | undefined) {
+    openProfile("data");
     // After the profile tab renders.
     window.setTimeout(() => {
       find()?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -311,7 +318,7 @@ function Dashboard({
           {activeTab === "money" ? (
             <MoneyTab
               data={data}
-              onOpenProfile={() => selectTab("profile")}
+              onOpenProfile={() => openProfile("settings")}
               profile={profile}
               store={store}
               today={today}
@@ -321,8 +328,10 @@ function Dashboard({
             <ProfileTab
               data={data}
               ledger={projection.ledger}
+              onViewChange={setProfileView}
               profile={profile}
               store={store}
+              view={profileView}
             />
           ) : null}
         </main>

@@ -36,7 +36,7 @@
   --profile-switch-knob: #ffffff;
   --profile-card-shadow: var(--shadow-sm);
 
-  gap: 40px;
+  gap: 20px;
 }
 
 .profile-page__settings,
@@ -45,6 +45,16 @@
   align-content: start;
   gap: 16px;
   min-width: 0;
+}
+
+/* One view at a time (복무 설정 | 내 데이터); both stay mounted. */
+.profile-page__settings[hidden],
+.profile-page__data[hidden] {
+  display: none;
+}
+
+.profile-page .profile-views {
+  justify-self: start;
 }
 
 .profile-section-head {

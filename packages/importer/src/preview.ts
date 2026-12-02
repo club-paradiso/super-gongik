@@ -81,7 +81,7 @@ function normalizeSnapshotRow(
     warnings.push({
       code: "AMBIGUOUS_SNAPSHOT_QUANTITY",
       message:
-        "기관 잔액 값에 일·시간·분 단위가 없어 자동 저장하지 않습니다. 원문 단위를 확인해 주세요.",
+        "잔여 일수에 단위(일·시간·분)가 없어서 저장하지 않았어요. 원본 파일의 단위를 확인해 주세요.",
     });
   }
 
@@ -98,7 +98,7 @@ function normalizeSnapshotRow(
     warnings.push({
       code: "EMPTY_SNAPSHOT",
       message:
-        "부여·사용·잔여 중 해석 가능한 값이 없어 기관 잔액으로 저장하지 않습니다.",
+        "부여·사용·잔여 중 읽을 수 있는 값이 없어서 잔여 일수로 저장하지 않았어요.",
     });
   }
 

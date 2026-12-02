@@ -19245,7 +19245,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (!raw) return {
 			...result("UNKNOWN", null, { warnings: [{
 				code: "MISSING_EVENT_TYPE",
-				message: "복무/휴가 종류가 비어 있습니다."
+				message: "휴가 종류가 비어 있어요."
 			}] }),
 			confidence: 0
 		};
@@ -19308,7 +19308,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}] });
 		return result("UNKNOWN", null, { warnings: [{
 			code: "UNRECOGNIZED_EVENT_TYPE",
-			message: `복무/휴가 종류 '${raw}'를 자동 분류하지 못했습니다.`
+			message: `'${raw}'가 어떤 휴가인지 알 수 없어요. 종류를 골라 주세요.`
 		}] });
 	}
 	/** A half-day mark on a type the domain cannot record in half days. */
@@ -19741,7 +19741,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				assessment
 			}];
 		}).sort((a, b) => b.assessment.score - a.assessment.score || a.row.sourceRowIndex - b.row.sourceRowIndex)[0];
-		if (!header) throw new Error("CSV/TSV에서 개인 복무기록 또는 휴가 잔액 표 머리글을 찾지 못했습니다.");
+		if (!header) throw new Error("CSV 파일에서 휴가 내역 표를 찾지 못했어요. 날짜·종류·일수 같은 머리글이 있는지 확인해 주세요.");
 		const rows = [];
 		const rowSourceIndexes = [];
 		for (const source of matrix.slice(header.index + 1)) {
@@ -19860,7 +19860,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			case "DATE": return null;
 			case "EMPTY": return {
 				code: "MISSING_DATE",
-				message: "날짜가 없습니다."
+				message: "날짜가 없어요."
 			};
 			case "INVALID_CALENDAR_DATE": return {
 				code: "INVALID_DATE",
@@ -19872,7 +19872,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 			case "UNRECOGNIZED": return {
 				code: "UNRECOGNIZED_DATE",
-				message: `날짜 '${reading.text}'를 해석하지 못했습니다.`
+				message: `'${reading.text}'를 날짜로 읽지 못했어요.`
 			};
 		}
 	}
@@ -20000,15 +20000,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const noteText = cellToString(mappedValue(row, mappings, "note"));
 		if (quantity.ambiguousNumber) warnings.push({
 			code: "AMBIGUOUS_NUMERIC_DURATION",
-			message: `사용량 '${cellToString(rawDuration)}'에 단위(일·시간·분)가 없어 해석하지 않았습니다. 사용 분을 직접 확인해 주세요.`
+			message: `사용량 '${cellToString(rawDuration)}'에 단위(일·시간·분)가 없어서 읽지 않았어요. 사용한 양을 직접 확인해 주세요.`
 		});
 		else if (rawDuration && durationMinutes === null && durationDays === null) warnings.push({
 			code: "UNRECOGNIZED_DURATION",
-			message: `사용시간 '${cellToString(rawDuration)}'을 해석하지 못했습니다.`
+			message: `사용 시간 '${cellToString(rawDuration)}'을 읽지 못했어요.`
 		});
 		if (durationDays !== null && durationMinutes !== null) warnings.push({
 			code: "MIXED_DAY_AND_TIME",
-			message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않습니다. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`
+			message: `'${cellToString(rawDuration)}'처럼 일과 시간이 섞인 기록은 한 건으로 옮기지 않아요. 일 단위와 시간 단위 기록으로 나눠 입력해 주세요.`
 		});
 		const halfDayByFraction = durationDays === .5 && durationMinutes === null && classification.eventType === "ANNUAL_LEAVE";
 		if (classification.halfDayHint && !halfDayByFraction && (durationDays !== null || durationMinutes !== null)) {
@@ -20020,23 +20020,23 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		if (durationDays !== null && !Number.isInteger(durationDays) && !halfDayByFraction) warnings.push({
 			code: "AMBIGUOUS_DAY_FRACTION",
-			message: `${durationDays}일은 1일 근무시간 확인 없이 분 단위로 자동 변환하지 않습니다. 사용 분을 직접 확인해 주세요.`
+			message: `${durationDays}일은 하루 근무시간을 모르면 시간으로 바꾸지 않아요. 사용한 양을 직접 확인해 주세요.`
 		});
 		const halfDay = halfDayByFraction || classification.halfDayHint && durationMinutes === null && durationDays === null && !(startTime && endTime);
 		if (halfDay) warnings.push({
 			code: "HALF_DAY_UNIT",
-			message: "반가는 반일(0.5일)로 기록하며, 기관별 근무시간을 가정해 분으로 바꾸지 않았습니다."
+			message: "반가는 반일(0.5일)로 기록해요. 기관마다 근무시간이 달라서 시간으로 바꾸지 않았어요."
 		});
 		else if (classification.halfDayHint && durationMinutes === null && durationDays === null && !(startTime && endTime) && classification.eventType !== "ANNUAL_LEAVE") warnings.push({
 			code: "AMBIGUOUS_HALF_DAY",
-			message: "반일 표시는 확인했지만 기관별 근무시간을 가정하지 않기 위해 시간으로 자동 변환하지 않았습니다."
+			message: "반일로 확인했어요. 기관마다 근무시간이 달라서 시간으로 바꾸지 않았어요."
 		});
 		const confidenceParts = [classification.confidence, date ? 1 : .25];
 		if (durationMinutes !== null || durationDays !== null || halfDay || startTime && endTime) confidenceParts.push(1);
 		const confidence = confidenceParts.reduce((sum, value) => sum + value, 0) / confidenceParts.length;
 		if (confidence < .7) warnings.push({
 			code: "LOW_CONFIDENCE",
-			message: "자동 해석 신뢰도가 낮아 사용자 확인이 필요합니다."
+			message: "자동으로 읽은 값이 확실하지 않아요. 직접 확인해 주세요."
 		});
 		return {
 			sourceRowIndex,
@@ -20095,7 +20095,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const warnings = [...classification.warnings];
 		if (granted.ambiguousNumber || used.ambiguousNumber || remaining.ambiguousNumber) warnings.push({
 			code: "AMBIGUOUS_SNAPSHOT_QUANTITY",
-			message: "기관 잔액 값에 일·시간·분 단위가 없어 자동 저장하지 않습니다. 원문 단위를 확인해 주세요."
+			message: "잔여 일수에 단위(일·시간·분)가 없어서 저장하지 않았어요. 원본 파일의 단위를 확인해 주세요."
 		});
 		if (![
 			granted.days,
@@ -20106,7 +20106,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			remaining.minutes
 		].some((value) => value !== null)) warnings.push({
 			code: "EMPTY_SNAPSHOT",
-			message: "부여·사용·잔여 중 해석 가능한 값이 없어 기관 잔액으로 저장하지 않습니다."
+			message: "부여·사용·잔여 중 읽을 수 있는 값이 없어서 잔여 일수로 저장하지 않았어요."
 		});
 		return {
 			sourceRowIndex,
@@ -20394,7 +20394,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			index,
 			score: headerScore(row)
 		})).sort((a, b) => b.score - a.score)[0];
-		if (!header || header.score <= 0) throw new Error("PDF에서 복무기록 표 구조를 찾지 못했습니다. 열 인식이 어려운 문서는 원본 형식을 확인해 주세요.");
+		if (!header || header.score <= 0) throw new Error("PDF에서 휴가 내역 표를 찾지 못했어요. 엑셀이나 한글 원본 파일이 있으면 그 파일로 다시 시도해 주세요. 맞는 파일이 없으면 캘린더에서 직접 기록할 수 있어요.");
 		const headerCells = header.row.cells;
 		const headers = makeUniqueHeaders(headerCells.map((cell) => cell.text));
 		const anchors = headerCells.map((cell) => cell.x);
