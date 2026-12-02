@@ -936,3 +936,115 @@
 .hero :focus-visible {
   outline-color: var(--hero-focus);
 }
+
+/* Setup checklist (home-tab.tsx SetupChecklist) ------------------------- */
+
+.home-setup {
+  display: grid;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-4);
+}
+
+.home-setup__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.home-setup__head h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-label);
+  font-weight: 750;
+}
+
+.home-setup__count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.home-setup__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-setup__list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.home-setup__item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  padding: 10px 0;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-setup__item:disabled {
+  cursor: default;
+}
+
+.home-setup__mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border-strong, var(--text-tertiary));
+  border-radius: 50%;
+}
+
+.home-setup__item.is-done .home-setup__mark {
+  border-color: var(--success, var(--accent-primary));
+  background: var(--success, var(--accent-primary));
+  color: var(--surface);
+}
+
+.home-setup__item.is-done strong {
+  color: var(--text-tertiary);
+  font-weight: 600;
+  text-decoration: line-through;
+}
+
+.home-setup__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-setup__text strong {
+  font-size: var(--font-body, 15px);
+  font-weight: 700;
+}
+
+.home-setup__text small {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  line-height: 1.4;
+}
+
+.home-setup__chevron {
+  color: var(--text-tertiary);
+}
+
+.home-setup__item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}

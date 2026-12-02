@@ -3,6 +3,7 @@
 import {
   CalendarDays,
   CalendarPlus,
+  Check,
   ChevronRight,
   ClipboardList,
   FileDown,
@@ -16,6 +17,7 @@ import { memo, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorldEyebrow } from "@/components/ui/world-eyebrow";
+import type { HomeSetupStep } from "@/lib/home-setup";
 
 import {
   compareDateOnly,
@@ -58,17 +60,25 @@ export type HomeActions = {
   onRecordLeave: () => void;
   onOpenRecords: () => void;
   onImportRecords: () => void;
+  /** 복무 설정, with the 보수 계산 기준 group open. */
+  onOpenSettings: () => void;
 };
 
 export function HomeTab({
   profile,
   model,
   actions,
+  setup = [],
 }: {
   profile: ServiceProfile;
   model: HomeModel;
   actions: HomeActions;
+  setup?: HomeSetupStep[];
 }) {
+  const showSetup =
+    !model.completed &&
+    model.hero.phase === "IN_SERVICE" &&
+    setup.some((step) => !step.done);
   return (
     <div className={model.completed ? "home home--completed" : "home"}>
       <ServiceHero
@@ -78,7 +88,8 @@ export function HomeTab({
         payBand={model.pay.kind !== "NONE" ? model.pay.band : null}
         showActions={!model.completed}
       />
-      <HomeStats actions={actions} model={model} />
+      {showSetup ? <SetupChecklist actions={actions} steps={setup} /> : null}
+      <HomeStats actions={actions} model={model} setupShown={showSetup} />
       <HomeWorkdays model={model} />
       <HomeAgenda actions={actions} model={model} />
       <QuickActions actions={actions} completed={model.completed} />
@@ -393,14 +404,83 @@ function ServiceReadout({
   );
 }
 
+/* Setup checklist ───────────────────────────────────────────────────────
+ * One card instead of several "확인 필요" tiles: each missing answer, once,
+ * with the screen that takes it. Hidden when everything is answered. */
+
+function SetupChecklist({
+  steps,
+  actions,
+}: {
+  steps: HomeSetupStep[];
+  actions: HomeActions;
+}) {
+  const done = steps.filter((step) => step.done).length;
+  const open = {
+    SETTINGS: actions.onOpenSettings,
+    LEDGER: actions.onOpenLedger,
+    MONEY: actions.onOpenMoney,
+  } as const;
+  return (
+    <section aria-labelledby="home-setup-title" className="home-setup">
+      <header className="home-setup__head">
+        <h2 id="home-setup-title">
+          이것만 채우면 연가·급여가 보여요
+          <WorldEyebrow>QUEST</WorldEyebrow>
+        </h2>
+        <span className="home-setup__count">
+          {done}/{steps.length}
+        </span>
+      </header>
+      <ol className="home-setup__list">
+        {steps.map((step) => (
+          <li key={step.key}>
+            <button
+              className={
+                step.done ? "home-setup__item is-done" : "home-setup__item"
+              }
+              disabled={step.done}
+              onClick={open[step.target]}
+              type="button"
+            >
+              <span aria-hidden="true" className="home-setup__mark">
+                {step.done ? <Check size={14} strokeWidth={3} /> : null}
+              </span>
+              <span className="home-setup__text">
+                <strong>
+                  {step.label}
+                  {step.done ? (
+                    <span className="visually-hidden"> (완료)</span>
+                  ) : null}
+                </strong>
+                {step.done ? null : <small>{step.detail}</small>}
+              </span>
+              {step.done ? null : (
+                <ChevronRight
+                  aria-hidden="true"
+                  className="home-setup__chevron"
+                  size={18}
+                />
+              )}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /* Secondary ───────────────────────────────────────────────────────────── */
 
 function HomeStats({
   model,
   actions,
+  setupShown = false,
 }: {
   model: HomeModel;
   actions: HomeActions;
+  /** The checklist above already says what is missing: no repeat here. */
+  setupShown?: boolean;
 }) {
   const { leave, pay } = model;
   if (model.completed) return null;
@@ -437,12 +517,14 @@ function HomeStats({
             </strong>
             <span
               className={
-                leave.kind === "NEEDS_CONFIRMATION"
+                leave.kind === "NEEDS_CONFIRMATION" && !setupShown
                   ? "stat-card__caption stat-card__caption--attention"
                   : "stat-card__caption"
               }
             >
-              {leave.caption}
+              {leave.kind === "NEEDS_CONFIRMATION" && setupShown
+                ? "위 목록을 채우면 보여요"
+                : leave.caption}
             </span>
           </>
         )}
@@ -472,12 +554,14 @@ function HomeStats({
         )}
         <span
           className={
-            pay.kind === "PENDING"
+            pay.kind === "PENDING" && !setupShown
               ? "stat-card__caption stat-card__caption--attention"
               : "stat-card__caption"
           }
         >
-          {pay.caption}
+          {pay.kind === "PENDING" && setupShown
+            ? "위 목록을 채우면 보여요"
+            : pay.caption}
         </span>
       </button>
     </section>

@@ -17,7 +17,10 @@ import {
   type ServiceProfile,
   type UserData,
   type UserDataStore,
+  yearMonthOf,
 } from "@super-gongik/domain";
+import { findAttendanceMonth } from "@super-gongik/rules";
+import { homeSetupSteps } from "@/lib/home-setup";
 
 import { CalendarTab, type CalendarView } from "@/components/calendar-tab";
 import { PrivacyLine, SyncStatusChip } from "@/components/cloud-sync-panel";
@@ -158,6 +161,17 @@ function Dashboard({
     () => buildHomeModel(profile, projection, today),
     [profile, projection, today],
   );
+  const setupSteps = useMemo(
+    () =>
+      homeSetupSteps({
+        profile,
+        leaveNeedsConfirmation: homeModel.leave.kind === "NEEDS_CONFIRMATION",
+        attendanceSavedThisMonth:
+          findAttendanceMonth(data.attendanceMonths, yearMonthOf(today)) !=
+          null,
+      }),
+    [profile, homeModel, data.attendanceMonths, today],
+  );
   const activeCopy = tabCopy[activeTab];
 
   function selectTab(tab: AppTab) {
@@ -292,6 +306,25 @@ function Dashboard({
                   openProfileSection(() =>
                     document.getElementById("backup-title")?.closest("section"),
                   ),
+                onOpenSettings: () => {
+                  openProfile("settings");
+                  // After the settings view renders: open 보수 계산 기준.
+                  window.setTimeout(() => {
+                    const group = [
+                      ...document.querySelectorAll<HTMLDetailsElement>(
+                        "details.settings-group--fold",
+                      ),
+                    ].find((item) =>
+                      item.textContent?.includes("보수 계산 기준"),
+                    );
+                    if (!group) return;
+                    group.open = true;
+                    group.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    });
+                  }, 0);
+                },
                 onImportRecords: () =>
                   openProfileSection(() =>
                     document
@@ -301,6 +334,7 @@ function Dashboard({
               }}
               model={homeModel}
               profile={profile}
+              setup={setupSteps}
             />
           ) : null}
           {activeTab === "calendar" ? (
