@@ -757,21 +757,26 @@ body > .storage-notice {
 }
 
 /* While the update offer is showing, the page gets room to scroll its last
-   controls (a save button) above it: the banner never hides an action. */
+   controls (a save button) above it: the banner never hides an action.
+   --update-banner-h is the banner's measured height (pwa-registrar.tsx). */
 body:has(.update-banner) .app-main {
-  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 112px);
+  padding-bottom: calc(
+    var(--tabbar-h) + env(safe-area-inset-bottom) + 12px +
+      var(--update-banner-h, 96px) + 24px
+  );
 }
 
 @media (max-width: 959px) {
   html:has(.update-banner) {
     scroll-padding-bottom: calc(
-      var(--tabbar-h) + env(safe-area-inset-bottom) + 96px
+      var(--tabbar-h) + env(safe-area-inset-bottom) + 12px +
+        var(--update-banner-h, 96px) + 16px
     );
   }
 }
 
 @media (min-width: 960px) {
   body:has(.update-banner) .app-main {
-    padding-bottom: 120px;
+    padding-bottom: calc(24px + var(--update-banner-h, 96px) + 24px);
   }
 }

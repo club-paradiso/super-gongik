@@ -3,7 +3,7 @@
 import "@/lib/zod-config";
 
 import { RefreshCw, X } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { captureInstallPrompt } from "@/lib/pwa/install";
 import { reportLoadedAssets } from "@/lib/pwa/loaded-assets";
@@ -67,9 +67,40 @@ export function PwaRegistrar() {
   return <UpdateBanner controller={controller} />;
 }
 
+/**
+ * Publishes the banner's real height as --update-banner-h, so the page can
+ * leave exactly that much room under its last control (shell.css). The
+ * banner wraps to more lines on narrow screens and while editing.
+ */
+function useBannerHeightVar() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const publish = () =>
+      root.style.setProperty(
+        "--update-banner-h",
+        `${Math.ceil(element.getBoundingClientRect().height)}px`,
+      );
+    publish();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(publish);
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--update-banner-h");
+    };
+  });
+  return ref;
+}
+
 function UpdateBanner({ controller }: { controller: UpdateController | null }) {
   const state = useUpdateState(controller);
   const editing = useHasUnsavedEdits();
+  const bannerRef = useBannerHeightVar();
 
   if (!controller || state.phase === "idle" || state.dismissed) return null;
 
@@ -83,7 +114,12 @@ function UpdateBanner({ controller }: { controller: UpdateController | null }) {
     : "기기에 저장한 기록은 그대로 남아요.";
 
   return (
-    <div aria-live="polite" className="update-banner" role="status">
+    <div
+      aria-live="polite"
+      className="update-banner"
+      ref={bannerRef}
+      role="status"
+    >
       <RefreshCw aria-hidden="true" className="update-banner__icon" size={18} />
       <p className="update-banner__text">
         <strong>{title}</strong>
