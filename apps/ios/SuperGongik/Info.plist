@@ -32,6 +32,10 @@
 	<string>$(SG_BUILD_CHANNEL)</string>
 	<key>SGBuildCommit</key>
 	<string>$(SG_BUILD_COMMIT)</string>
+	<key>SGCloudSync</key>
+	<string>$(SG_CLOUD_SYNC)</string>
+	<key>SGPrivacyPolicyURL</key>
+	<string>$(SG_PRIVACY_POLICY_URL)</string>
 	<key>SGSignInEmail</key>
 	<string>$(SG_SIGN_IN_EMAIL)</string>
 	<key>SGSignInNaver</key>
