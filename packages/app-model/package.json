@@ -16,6 +16,7 @@
     "./projections": "./src/projections.ts",
     "./regional-transit-fares": "./src/regional-transit-fares.ts",
     "./restore-copy": "./src/restore-copy.ts",
+    "./sick-leave-summary": "./src/sick-leave-summary.ts",
     "./sync-copy": "./src/sync-copy.ts",
     "./sync/cloud-controller": "./src/sync/cloud-controller.ts",
     "./sync/supabase-transport": "./src/sync/supabase-transport.ts"

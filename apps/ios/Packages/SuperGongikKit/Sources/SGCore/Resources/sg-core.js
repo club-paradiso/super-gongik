@@ -18933,6 +18933,153 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../rules/src/sick-leave-effects.ts
+/**
+	* Two effects of non-duty sick leave (공무 외 질병·부상 병가) in 병역법 시행령
+	* 제59조, re-read 2026-12-01 (current text; the 2026-09-29 amendment changed
+	* only 공가 가목 "검찰" → "공소청"):
+	*
+	* - ② sick leave under ①3호나목 beyond 30 days in total is not counted in
+	*   the service period;
+	* - ⑤ a member with no service-duty violation (결근, 복무이탈 등) who, from
+	*   call-up until 30 days before discharge, took no such sick leave or took
+	*   at most 2 days in total, MAY be granted 5 or 2 extra annual-leave days.
+	*
+	* Totals are intervals [min, max], never guesses:
+	* - an ALL_DAY record adds exactly its dayCount;
+	* - a half-day or hourly record adds between 0 and 1 day, because no
+	*   verified rule converts part-day sick leave into "days" for these
+	*   provisions;
+	* - a record whose duty/non-duty category is not set adds 0 to min and its
+	*   own amount to max (it may or may not count).
+	* A verdict is given only when the whole interval agrees; otherwise the
+	* result says what to confirm. Nothing here changes the discharge date or
+	* the leave balance: ② is decided by the MMA, ⑤ is the institution's grant.
+	*/
+	const NON_DUTY_SICK_LEAVE_SERVICE_THRESHOLD_DAYS = 30;
+	const SICK_LEAVE_EFFECTS_BASIS = "병역법 시행령 제59조제2항·제5항";
+	function contribution(event, windowEnd) {
+		const category = event.sickLeaveCategory ?? "UNKNOWN";
+		if (category === "PUBLIC_DUTY") return null;
+		const straddles = windowEnd !== null && compareDateOnly(event.endDate, windowEnd) > 0;
+		const amount = event.timing.kind !== "ALL_DAY" ? {
+			min: 0,
+			max: 1
+		} : straddles ? {
+			min: 0,
+			max: event.timing.dayCount
+		} : {
+			min: event.timing.dayCount,
+			max: event.timing.dayCount
+		};
+		if (category === "UNKNOWN") return {
+			min: 0,
+			max: amount.max,
+			undetermined: true
+		};
+		return {
+			...amount,
+			undetermined: event.timing.kind !== "ALL_DAY" || straddles
+		};
+	}
+	function sum(events, undetermined, windowEnd = null) {
+		let min = 0;
+		let max = 0;
+		for (const event of events) {
+			const part = contribution(event, windowEnd);
+			if (!part) continue;
+			min += part.min;
+			max += part.max;
+			if (part.undetermined) undetermined.add(event.id);
+		}
+		return {
+			min,
+			max
+		};
+	}
+	const DUTY_VIOLATION_TYPES = /* @__PURE__ */ new Set(["SERVICE_ABSENCE", "EXCESS_ANNUAL_ABSENCE"]);
+	function evaluateSickLeaveEffects(input) {
+		const { callUpDate, expectedDischargeDate } = input.profile;
+		const live = input.events.filter(isLive);
+		const sick = live.filter((event) => event.eventType === "SICK_LEAVE" && compareDateOnly(event.startDate, expectedDischargeDate) <= 0 && compareDateOnly(event.endDate, callUpDate) >= 0);
+		const undetermined = /* @__PURE__ */ new Set();
+		const total = sum(sick, undetermined);
+		const threshold = 30;
+		const excess = {
+			min: Math.max(0, total.min - threshold),
+			max: Math.max(0, total.max - threshold)
+		};
+		const servicePeriod = excess.max === 0 ? {
+			status: "WITHIN",
+			total
+		} : excess.min === excess.max ? {
+			status: "EXCEEDED",
+			total,
+			notCountedDays: excess.min
+		} : {
+			status: "UNCERTAIN",
+			total,
+			notCountedDays: excess
+		};
+		const windowEnd = addDays(expectedDischargeDate, -30);
+		const inWindow = sick.filter((event) => compareDateOnly(event.startDate, windowEnd) <= 0);
+		const windowTotal = sum(inWindow, undetermined, windowEnd);
+		const tookSick = inWindow.some((event) => (event.sickLeaveCategory ?? "UNKNOWN") === "ORDINARY");
+		const dutyViolationEventIds = live.filter((event) => DUTY_VIOLATION_TYPES.has(event.eventType) && compareDateOnly(event.startDate, windowEnd) <= 0).map((event) => event.id);
+		const reasons = [];
+		let status;
+		let extraLeaveDays;
+		if (dutyViolationEventIds.length > 0) {
+			status = "NOT_ELIGIBLE";
+			extraLeaveDays = {
+				min: 0,
+				max: 0
+			};
+			reasons.push("결근·복무이탈 기록이 있으면 추가 연가 대상이 아니에요.");
+		} else if (windowTotal.min > 2) {
+			status = "NOT_ELIGIBLE";
+			extraLeaveDays = {
+				min: 0,
+				max: 0
+			};
+			reasons.push("공무 외 병가가 통틀어 2일을 넘었어요.");
+		} else if (windowTotal.max === 0 && !tookSick) {
+			status = "ON_TRACK_5";
+			extraLeaveDays = {
+				min: 5,
+				max: 5
+			};
+		} else if ((windowTotal.min > 0 || tookSick) && windowTotal.max <= 2) {
+			status = "ON_TRACK_2";
+			extraLeaveDays = {
+				min: 2,
+				max: 2
+			};
+		} else {
+			status = "UNCERTAIN";
+			extraLeaveDays = {
+				min: windowTotal.max <= 2 ? 2 : 0,
+				max: windowTotal.min === 0 && !tookSick ? 5 : 2
+			};
+			reasons.push("병가 종류(공무상·공무 외)를 정하지 않았거나 반일·시간 병가가 있어 정확히 판정할 수 없어요.");
+		}
+		return {
+			basis: SICK_LEAVE_EFFECTS_BASIS,
+			servicePeriod,
+			bonusLeave: {
+				status,
+				extraLeaveDays,
+				windowEnd,
+				windowClosed: compareDateOnly(input.today, windowEnd) > 0,
+				total: windowTotal,
+				dutyViolationEventIds,
+				reasons
+			},
+			undeterminedEventIds: [...undetermined].sort()
+		};
+	}
+
+//#endregion
 //#region ../app-model/src/projections.ts
 /**
 	* Thin application glue: combine domain records with rule-supplied inputs.
@@ -21813,6 +21960,52 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	}
 
 //#endregion
+//#region ../app-model/src/sick-leave-summary.ts
+	function formatDayInterval(value) {
+		return value.min === value.max ? `${value.min}일` : `${value.min}~${value.max}일`;
+	}
+	function sickLeaveSummary(effects) {
+		const { servicePeriod, bonusLeave } = effects;
+		const days = formatDayInterval;
+		const threshold = 30;
+		const total = servicePeriod.total;
+		const remaining = {
+			min: Math.max(0, threshold - total.max),
+			max: Math.max(0, threshold - total.min)
+		};
+		const until = formatKoreanDate(bonusLeave.windowEnd);
+		const extra = days(bonusLeave.extraLeaveDays);
+		let bonusText;
+		switch (bonusLeave.status) {
+			case "ON_TRACK_5":
+				bonusText = bonusLeave.windowClosed ? "공무 외 병가 없이 기간을 마쳤어요. 추가 연가 5일 대상이에요." : `지금까지 공무 외 병가 0일. ${until}까지 이대로면 추가 연가 5일을 허가받을 수 있어요.`;
+				break;
+			case "ON_TRACK_2":
+				bonusText = bonusLeave.windowClosed ? `공무 외 병가 ${days(bonusLeave.total)}로 기간을 마쳤어요. 추가 연가 2일 대상이에요.` : `지금까지 공무 외 병가 ${days(bonusLeave.total)}. ${until}까지 통틀어 2일을 넘지 않으면 추가 연가 2일을 허가받을 수 있어요.`;
+				break;
+			case "NOT_ELIGIBLE":
+				bonusText = `추가 연가 대상이 아니에요. ${bonusLeave.reasons.join(" ")}`;
+				break;
+			default: bonusText = `추가 연가 ${extra} 사이예요. ${bonusLeave.reasons.join(" ")}`;
+		}
+		let serviceText = null;
+		if (servicePeriod.status === "EXCEEDED") serviceText = `공무 외 병가가 통틀어 ${days(servicePeriod.total)}이라 30일을 넘은 ${servicePeriod.notCountedDays}일은 복무기간에 들어가지 않아요. 소집해제가 그만큼 늦어질 수 있어요.`;
+		else if (servicePeriod.status === "UNCERTAIN") serviceText = `복무기간에서 빠질 수 있는 날: ${days(servicePeriod.notCountedDays)}. 병가 종류(공무상·공무 외)와 반일·시간 병가를 확인하면 정확해져요.`;
+		else if (servicePeriod.total.max > 0) serviceText = `공무 외 병가 ${days(servicePeriod.total)} / 30일. 30일까지는 복무기간에 들어가요.`;
+		return {
+			remaining,
+			remainingLabel: days(remaining),
+			usedLabel: `공무 외 병가 ${days(total)} / ${threshold}일`,
+			threshold,
+			uncertain: remaining.min !== remaining.max,
+			bonusText,
+			serviceText,
+			footnote: "추가 연가는 결근·복무이탈 같은 복무의무 위반이 없어야 하고 복무기관장이 허가해야 받을 수 있어서, 위 연가 잔여에는 더하지 않아요. 복무기간 계산은 병무청이 확정해요. 근거: 병역법 시행령 제59조제2항·제5항.",
+			basis: SICK_LEAVE_EFFECTS_BASIS
+		};
+	}
+
+//#endregion
 //#region ../app-model/src/event-display.ts
 	const EVENT_CATEGORY = {
 		ANNUAL_LEAVE: "leave",
@@ -21963,6 +22156,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				leaveNeedsConfirmation: home.leave.kind === "NEEDS_CONFIRMATION",
 				attendanceSavedThisMonth: findAttendanceMonth(data.attendanceMonths, yearMonthOf(date)) != null
 			}),
+			sickLeave: sickLeaveSummary(evaluateSickLeaveEffects({
+				profile,
+				events: data.events,
+				today: date
+			})),
 			leaveText: presentLedger(projection.ledger),
 			eventDisplay: Object.fromEntries(projection.liveEvents.map((event) => [event.id, {
 				category: EVENT_CATEGORY[event.eventType],
