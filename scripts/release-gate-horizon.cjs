@@ -169,9 +169,13 @@ async function run(browser, width, scheme) {
       await display.locator("summary").click();
   };
   await openDisplay();
-  // The update banner can sit over the bottom of the screen; a person
-  // scrolls the button into the middle first, and the page leaves room for it.
+  // An update banner can appear here (the build's service worker updating
+  // between visits). It is not what this check is about: a person sets it
+  // aside with "나중에 업데이트" and saves. The page also leaves room for it
+  // (shell.css --update-banner-h), and the button is centred first.
   const save = async () => {
+    const later = page.getByRole("button", { name: "나중에 업데이트" });
+    if (await later.isVisible()) await later.click();
     const button = page.getByRole("button", {
       name: "변경 사항 저장",
       exact: true,
