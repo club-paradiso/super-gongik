@@ -34,32 +34,55 @@ struct BackupDocument: FileDocument {
     }
 }
 
-/// 백업: export the full document as JSON.
+/// 백업: export the full document as JSON, either through the share sheet
+/// (카카오톡 나에게 보내기, 메일, AirDrop, 파일에 저장) or straight into the
+/// Files app. Only a finished save or send counts as a backup for the
+/// reminder; cancelling either sheet changes nothing.
 struct BackupExportView: View {
     @Environment(AppModel.self) private var model
     @State private var document: BackupDocument?
     @State private var exporting = false
+    @State private var sharing: BackupShareFile?
     @State private var message: String?
 
     var body: some View {
         Section {
             Button {
-                Task { await prepare() }
+                Task { await prepare(.share) }
             } label: {
-                Label("백업 파일 저장하기", systemImage: "square.and.arrow.up")
+                Label("백업 파일 보내기", systemImage: "square.and.arrow.up")
             }
+            .accessibilityHint("카카오톡 나에게 보내기, 메일, AirDrop으로 보낼 수 있어요")
+            .accessibilityIdentifier("backup.share")
+            Button {
+                Task { await prepare(.files) }
+            } label: {
+                Label("파일 앱에 저장하기", systemImage: "folder")
+            }
+            .accessibilityIdentifier("backup.save")
             .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                           defaultFilename: BackupDocument.fileName(at: .now)) { result in
                 switch result {
                 case .success:
-                    message = "백업 파일을 저장했어요."
-                    ReminderScheduler.noteBackupSaved()
-                    Task { await model.reproject() }
+                    finished("백업 파일을 저장했어요.")
                 case .failure(let error):
                     if (error as NSError).code != NSUserCancelledError {
                         message = "백업 파일을 저장하지 못했어요. 다시 시도해 주세요."
                     }
                 }
+            }
+            .sheet(item: $sharing, onDismiss: BackupShareFile.removeLeftovers) { file in
+                ActivityShareSheet(items: [file.url]) { completed, error in
+                    sharing = nil
+                    file.remove()
+                    if completed {
+                        finished("백업 파일을 보냈어요. 받은 곳에서 파일이 보이는지 확인해 주세요.")
+                    } else if error != nil {
+                        message = "백업 파일을 보내지 못했어요. 다시 시도해 주세요."
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
             }
             if let message {
                 Text(message).font(SGTypography.caption).foregroundStyle(.sg(SGColor.textSecondary))
@@ -67,20 +90,80 @@ struct BackupExportView: View {
         } header: {
             Text("백업")
         } footer: {
-            Text("기록 전체를 파일 하나로 저장해요. iCloud Drive에 두면 폰을 바꿔도 이 파일로 복원할 수 있고, 웹 슈퍼공익에서도 열 수 있어요. 파일은 암호화되지 않으니 남과 공유하지 마세요.")
+            Text("기록 전체를 파일 하나로 만들어요. 카카오톡 ‘나에게 보내기’나 iCloud Drive에 두면 폰을 바꾸거나 앱을 지워도 이 파일로 복원할 수 있고, 웹 슈퍼공익에서도 열 수 있어요. 파일은 암호화되지 않으니 다른 사람에게는 보내지 마세요.")
         }
     }
 
-    private func prepare() async {
+    private enum Destination { case share, files }
+
+    private func prepare(_ destination: Destination) async {
         guard let runtime = model.core else { return }
+        message = nil
         do {
-            document = BackupDocument(text: try await runtime.exportBackup(exportedAt: .now).text)
-            exporting = true
+            let text = try await runtime.exportBackup(exportedAt: .now).text
+            switch destination {
+            case .files:
+                document = BackupDocument(text: text)
+                exporting = true
+            case .share:
+                sharing = try BackupShareFile(text: text, name: BackupDocument.fileName(at: .now))
+            }
         } catch {
             AppLog.error("export failed: \(error)")
             message = "백업 파일을 만들지 못했어요. 기록은 그대로 있어요."
         }
     }
+
+    private func finished(_ text: String) {
+        message = text
+        ReminderScheduler.noteBackupSaved()
+        Task { await model.reproject() }
+    }
+}
+
+/// The backup written to a private temporary folder so the share sheet can
+/// hand it on as a named `.json` file. Removed when the sheet closes.
+struct BackupShareFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+
+    init(text: String, name: String) throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("backup-share-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        url = folder.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+
+    /// Also covers a sheet pulled down without the share sheet's own cancel.
+    static func removeLeftovers() {
+        let temporary = FileManager.default.temporaryDirectory
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+        for item in items where item.hasPrefix("backup-share-") {
+            try? FileManager.default.removeItem(at: temporary.appendingPathComponent(item))
+        }
+    }
+}
+
+/// `UIActivityViewController`, because SwiftUI's `ShareLink` does not say
+/// whether the user finished sending or cancelled.
+struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    let onComplete: (_ completed: Bool, _ error: Error?) -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            onComplete(completed, error)
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// 복원: pick a file → validated preview → MERGE or REPLACE → explicit
@@ -111,7 +194,7 @@ struct BackupRestoreView: View {
                         Label(text == nil ? "백업 파일 선택" : "다른 파일 선택", systemImage: "doc.badge.arrow.up")
                     }
                 } footer: {
-                    Text("슈퍼공익(웹 또는 앱)에서 만든 전체 백업 JSON 파일을 선택하세요. 고르기만 해서는 아무것도 바뀌지 않아요.")
+                    Text("슈퍼공익(웹이나 앱)에서 만든 백업 파일(.json)을 골라 주세요. 고르기만 해서는 아무것도 바뀌지 않아요.")
                 }
 
                 if let preview {
