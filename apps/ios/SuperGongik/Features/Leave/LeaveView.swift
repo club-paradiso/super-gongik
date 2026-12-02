@@ -43,6 +43,7 @@ struct LeaveView: View {
                                     onDelete: { pendingDelete = $0 })
                         .disabled(working)
                     UsageCard(ledger: ledger, text: text)
+                    if let sick = model.projection?.sickLeave { SickLeaveCard(summary: sick) }
                     AssumptionsCard(items: ledger.assumptions + (ledger.reconciliation.assumptions ?? []))
                 }
                 .padding(.horizontal, SGSpacing.gutter)
@@ -292,6 +293,38 @@ private struct CorrectionsCard: View {
                     .disabled(model.isReadOnly)
             }
         }
+    }
+}
+
+/// 병가와 추가 연가·복무기간 (web `SickLeaveEffectsCard`): the shared
+/// statements of 병역법 시행령 제59조제2항·제5항. Estimates only.
+private struct SickLeaveCard: View {
+    let summary: SickLeaveSummary
+
+    var body: some View {
+        SGCard {
+            VStack(alignment: .leading, spacing: SGSpacing.sm) {
+                SGSectionHeader("병가와 추가 연가·복무기간")
+                HStack(alignment: .firstTextBaseline) {
+                    Text("남은 병가").font(SGTypography.label)
+                    Spacer()
+                    Text(summary.remainingLabel).font(SGTypography.title3).monospacedDigit()
+                        .foregroundStyle(.sg(summary.uncertain ? SGColor.warning : SGColor.accent))
+                }
+                .accessibilityElement(children: .combine)
+                Text("\(summary.usedLabel). 30일을 넘는 공무 외 병가는 복무기간에 들어가지 않아요.")
+                    .font(SGTypography.caption).foregroundStyle(.sg(SGColor.textSecondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(summary.bonusText).font(SGTypography.body).fixedSize(horizontal: false, vertical: true)
+                if let service = summary.serviceText {
+                    Text(service).font(SGTypography.body).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(summary.footnote).font(SGTypography.caption)
+                    .foregroundStyle(.sg(SGColor.textTertiary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityIdentifier("leave.sickLeave")
     }
 }
 

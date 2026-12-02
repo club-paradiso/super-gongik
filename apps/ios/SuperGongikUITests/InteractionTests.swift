@@ -63,6 +63,26 @@ final class InteractionTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["기록 추가"].exists, "the refused editor closed")
     }
 
+    /// 공가·특별휴가·출장 quick records open the editor already set to their
+    /// type: 출장 is a memo (it changes no calculation).
+    func testExtraQuickRecordsOpenTheirType() {
+        let app = SGLaunch.app()
+        app.launch()
+        app.waitUntilReady()
+        for (button, type) in [("공가 기록", "공가"), ("특별휴가 기록", "특별휴가"), ("출장 기록", "메모")] {
+            let quick = app.buttons[button]
+            app.reveal(quick)
+            quick.tap()
+            XCTAssertTrue(app.navigationBars["기록 추가"].waitForExistence(timeout: 10), "\(button) did not open the editor")
+            let picker = app.buttons.matching(NSPredicate(
+                format: "(label CONTAINS %@ OR value CONTAINS %@) AND (label CONTAINS %@ OR value CONTAINS %@)",
+                "종류", "종류", type, type)).firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 10), "\(button) opened with another type")
+            app.navigationBars["기록 추가"].buttons["닫기"].tap()
+            XCTAssertTrue(app.navigationBars["기록 추가"].waitForNonExistence(timeout: 10))
+        }
+    }
+
     /// A quick record saved on a free day is listed for that day after the
     /// app is terminated and opened again (file store round trip).
     func testQuickRecordPersistsAcrossRelaunch() {

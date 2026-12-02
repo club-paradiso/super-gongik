@@ -786,13 +786,23 @@ struct QuickRecord: Identifiable, Equatable {
                         type: "EARLY_LEAVE", patch: early),
             QuickRecord(id: "outing", title: "외출", hint: "허가외출", category: .attendance,
                         type: "OUTING", patch: ["mode": .string("PARTIAL")]),
+            // 공가·특별휴가 are leave types of the shared vocabulary
+            // (병역법 시행령 제59조); the core decides how each counts.
+            QuickRecord(id: "official", title: "공가", hint: "종일", category: .leave,
+                        type: "OFFICIAL_LEAVE", patch: [:]),
+            QuickRecord(id: "special", title: "특별휴가", hint: "종일", category: .leave,
+                        type: "SPECIAL_LEAVE", patch: [:]),
+            // 출장 is duty, not a leave type the rules know: it is kept as a
+            // memo so it shows on the calendar and changes no calculation.
+            QuickRecord(id: "trip", title: "출장", hint: "메모로 기록", category: .note,
+                        type: "USER_NOTE", patch: ["title": .string("출장")]),
         ]
     }
 
     static func == (lhs: QuickRecord, rhs: QuickRecord) -> Bool { lhs.id == rhs.id }
 }
 
-/// The white tray under the hero: six one-tap records and "다른 기록".
+/// The white tray under the hero: nine one-tap records and "다른 기록".
 /// Replaces the earlier 연가 사용 / 급여 명세 / 근무기록 추가 row: 급여 stays
 /// one tap away in the tab bar and the 이번 달 급여 tile.
 private struct QuickRecordTray: View {
@@ -935,10 +945,11 @@ private struct LedgerGrid: View {
                 : [GridItem(.flexible(), spacing: SGSpacing.sm), GridItem(.flexible(), spacing: SGSpacing.sm)]
             LazyVGrid(columns: columns, spacing: SGSpacing.sm) {
                 leaveTile
+                sickTile
                 payTile
                 progressTile
-                milestoneTile
             }
+            milestoneTile
         }
     }
 
@@ -964,6 +975,21 @@ private struct LedgerGrid: View {
                 TileFooter(leading: Self.seeChecklist, trailing: nil)
             } else {
                 TileFooter(leading: leave.caption, trailing: nil)
+            }
+        }
+    }
+
+    /// 남은 병가: 공무 외 병가 days that still count as service (시행령
+    /// 제59조②, 30 days in total). A range when a record's kind is unset.
+    @ViewBuilder
+    private var sickTile: some View {
+        if let sick = projection.sickLeave {
+            LedgerTile(symbol: "sf:cross.case", iconTint: SGColor.warning,
+                       badge: sick.uncertain ? (.warning, "확인 필요") : nil,
+                       title: "남은 병가", world: "VITALS", action: openLedger) {
+                TileValue(text: sick.remainingLabel, size: sick.uncertain ? 19 : 26)
+            } footer: {
+                TileFooter(leading: sick.usedLabel, trailing: nil)
             }
         }
     }
@@ -1132,7 +1158,17 @@ private struct LedgerTile<Value: View, Footer: View>: View {
     private var tile: some View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
             HStack(alignment: .center) {
-                StitchIcon(symbol, size: 16)
+                // "sf:" names an SF Symbol where Stitch's set has no icon.
+                Group {
+                    if symbol.hasPrefix("sf:") {
+                        Image(systemName: String(symbol.dropFirst(3)))
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
+                    } else {
+                        StitchIcon(symbol, size: 16)
+                    }
+                }
                     .foregroundStyle(.sg(iconTint))
                     .frame(width: 30, height: 30)
                     .background(.sg(SGColor.surfaceInteractive), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
