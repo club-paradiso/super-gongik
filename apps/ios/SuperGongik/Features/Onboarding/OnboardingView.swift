@@ -98,7 +98,7 @@ struct OnboardingView: View {
             .padding(SGSpacing.lg)
         }
         .frame(minHeight: step == 0 ? 240 : 180)
-        .clipShape(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous))
+        .sgHeroPlate(cornerRadius: SGRadius.hero, border: false)
         .padding(.top, SGSpacing.xs)
     }
 

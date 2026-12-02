@@ -287,8 +287,7 @@ private struct CharacterCard: View {
         }
         .padding(SGSpacing.lg)
         .background { SGHeroBackground(celebrate: false) }
-        .clipShape(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous).strokeBorder(.sg(SGColor.heroBorder)))
+        .sgHeroPlate(cornerRadius: SGRadius.hero)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
     }

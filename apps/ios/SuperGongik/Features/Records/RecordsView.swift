@@ -277,7 +277,7 @@ private struct MonthCalendar: View {
     }
 
     var body: some View {
-        SGCard(padding: SGSpacing.sm) {
+        SGCard(padding: SGSpacing.sm, plate: .night) {
             VStack(spacing: SGSpacing.xs) {
                 HStack(spacing: 0) {
                     ForEach(Array(Formatters.weekdays.enumerated()), id: \.offset) { index, name in
@@ -376,8 +376,10 @@ private struct DayCell: View {
     let isToday: Bool
     let isSelected: Bool
     let categories: [SGEventCategory]
+    @Environment(\.sgTheme) private var theme
 
-    private var tile: RoundedRectangle { RoundedRectangle(cornerRadius: 9, style: .continuous) }
+    /// A rounded tile; a small crest plate in Warrior.
+    private var tile: AnyShape { theme.tileShape(cornerRadius: 9) }
 
     /// Sunday red and Saturday blue, as in Stitch. Public holidays are not
     /// marked: the shared core has no holiday calendar.
@@ -411,13 +413,18 @@ private struct DayCell: View {
                 }
                 .overlay {
                     if isToday && !isSelected {
-                        tile.strokeBorder(.sg(SGColor.accent), lineWidth: 1.5)
+                        if theme == .warrior {
+                            tile.stroke(.sg(SGColor.accent), lineWidth: 1.5).padding(0.75)
+                        } else {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(.sg(SGColor.accent), lineWidth: 1.5)
+                        }
                     }
                 }
                 // Warrior gilded frame around today (transparent in the standard theme).
                 .overlay {
                     if isToday {
-                        tile.strokeBorder(.sg(SGColor.ornament), lineWidth: 1.5).padding(-3.5)
+                        tile.stroke(.sg(SGColor.ornament), lineWidth: 1.5).padding(-2.75)
                     }
                 }
             HStack(spacing: 2) {
@@ -489,7 +496,7 @@ private struct MonthSwitcher: View {
     private var firstOfMonth: CivilDate { CivilDate(year: month.year, month: month.month, day: 1)! }
 
     var body: some View {
-        SGCard(padding: SGSpacing.sm) {
+        SGCard(padding: SGSpacing.sm, plate: .night) {
             HStack {
                 tile("chevron.left", label: "이전 달") { shift(-1) }
                 Spacer()
@@ -555,7 +562,7 @@ private struct MonthSummary: View {
             cell("다음 이정표", next ?? "—", unit: nil, accent: true)
         }
         .padding(SGSpacing.xs)
-        .background(.sg(SGColor.surfaceRaised), in: RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
+        .modifier(MonthSummaryPlate())
     }
 
     private func cell(_ title: String, _ value: String, unit: String?, highlighted: Bool = false, accent: Bool = false) -> some View {
@@ -573,6 +580,20 @@ private struct MonthSummary: View {
         .background(highlighted ? AnyShapeStyle(.sg(SGColor.surface)) : AnyShapeStyle(Color.clear),
                     in: RoundedRectangle(cornerRadius: SGRadius.control, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The month summary sits on the raised surface in the standard theme and
+/// on a night crest plate in Warrior, like the month grid under it.
+private struct MonthSummaryPlate: ViewModifier {
+    @Environment(\.sgTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if theme == .warrior {
+            content.sgPlate(cornerRadius: SGRadius.card)
+        } else {
+            content.background(.sg(SGColor.surfaceRaised), in: RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
+        }
     }
 }
 
@@ -645,7 +666,7 @@ private struct InventoryStrip: View {
             }
             .padding(SGSpacing.md)
             .background { SGHeroBackground(celebrate: false) }
-            .clipShape(RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
+            .sgHeroPlate(cornerRadius: SGRadius.card, border: false)
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .combine)
         } else {
@@ -671,7 +692,7 @@ private struct InventoryStrip: View {
         }
         .padding(SGSpacing.md)
         .background { SGHeroBackground(celebrate: false) }
-        .clipShape(RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
+        .sgHeroPlate(cornerRadius: SGRadius.card, border: false)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
     }

@@ -176,12 +176,12 @@ private struct StitchTabBar: View {
                         if selected {
                             // Warrior (Stitch dark HUD): the plate gets a gold
                             // edge and glow; standard keeps the soft plate.
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            theme.tileShape(cornerRadius: 12)
                                 .fill(.sg(SGColor.selectedBackground))
                                 .overlay {
                                     if theme == .warrior {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(SGGlow.gold.opacity(0.7), lineWidth: 1)
+                                        theme.tileShape(cornerRadius: 12)
+                                            .stroke(SGGlow.gold.opacity(0.7), lineWidth: 1)
                                     }
                                 }
                                 .shadow(color: SGGlow.gold.opacity(theme == .warrior ? 0.35 : 0), radius: 8)
