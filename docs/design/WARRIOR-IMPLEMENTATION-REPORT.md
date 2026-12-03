@@ -169,3 +169,29 @@ panel is a launch frame), `ios-xxl-contrast.jpg`, `web-*.jpg`.
 Not verified: a physical device; iPhone SE and 16 Plus widths; VoiceOver by
 ear (the shapes are `accessibilityHidden` and add no element); the web at
 desktop width in Warrior; the discharge-day and completed home states.
+
+### Second pass (2026-12-03, owner review on the phone)
+
+The owner found the layout rough: "buttons cover the screen". Reviewed on the
+simulator at the phone's width (393 pt) against the iOS guidance of the
+`impeccable` skill (one clear action per view, controls never crowding
+content, consistent containers):
+
+| Found                                                                                                                         | Change                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 홈: the nine quick-record buttons filled the lower half of the first screen; nothing else of the day was visible              | One row that scrolls sideways (fourth button cut by the edge); the checklist and agenda now start on the first screen. Both themes |
+| 홈 (Warrior): a dark tray directly under the dark hero merged with it, and the light tab bar cut through the dark button wall | The tray is a vellum plate, as in Stitch's light tray under the hero                                                               |
+| 캘린더: three add controls on one screen (header +, 이 날에 기록 추가, a filled 기록 추가 beside 다가오는 일정)               | The third one is gone. Both themes                                                                                                 |
+| 캘린더 (Warrior): rounded cards (day panel, upcoming rows) between crest plates                                               | They are vellum crest plates; the section head matches 홈                                                                          |
+
+No string was added; 기록 추가 beside 다가오는 일정 was removed.
+
+Verified: `xcodebuild … -scheme SuperGongik … test` 37 of 37; `ui-flows.sh
+"iPhone 16"` 13 of 14, the one failure being
+`testQuickRecordPersistsAcrossRelaunch` ("the editor did not close after
+saving"), which then passed 3 of 3 with `-test-iterations 3` on the same
+build — a timing flake, not the tray (the test that taps the off-screen 공가
+button in the scrolling row passed). Screens checked on the simulator in
+Warrior Light and Dark; evidence `qa-2026/warrior-v2/ios-home-second-pass.jpg`
+(before · after light · after dark). Standard was not re-captured for this
+pass, and the web has no nine-button tray, so it is unchanged.

@@ -811,9 +811,16 @@ struct QuickRecord: Identifiable, Equatable {
     static func == (lhs: QuickRecord, rhs: QuickRecord) -> Bool { lhs.id == rhs.id }
 }
 
-/// The white tray under the hero: nine one-tap records and "다른 기록".
+/// The tray under the hero: nine one-tap records and "다른 기록".
 /// Replaces the earlier 연가 사용 / 급여 명세 / 근무기록 추가 row: 급여 stays
 /// one tap away in the tab bar and the 이번 달 급여 tile.
+///
+/// The records sit in one row that scrolls sideways. As a 3 × 3 grid the
+/// tray filled the lower half of the first screen and pushed today's agenda
+/// and the status tiles out of sight (owner review, 2026-12-03); the fourth
+/// button is cut by the edge so the row reads as scrollable. At
+/// accessibility text sizes the buttons stay a two-column grid, where a
+/// sideways row would show barely one of them.
 private struct QuickRecordTray: View {
     let readOnly: Bool
     let records: [QuickRecord]
@@ -821,8 +828,7 @@ private struct QuickRecordTray: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: SGSpacing.xs),
-              count: typeSize.isAccessibilitySize ? 2 : 3)
+        Array(repeating: GridItem(.flexible(), spacing: SGSpacing.xs), count: 2)
     }
 
     var body: some View {
@@ -847,21 +853,34 @@ private struct QuickRecordTray: View {
                 .disabled(readOnly)
                 .accessibilityLabel("다른 기록 추가")
             }
-            LazyVGrid(columns: columns, spacing: SGSpacing.xs) {
-                ForEach(records) { record in
-                    Button { open(record) } label: { QuickRecordLabel(record: record) }
-                        .buttonStyle(QuickRecordButtonStyle(category: record.category))
-                        .disabled(readOnly)
-                        .accessibilityLabel("\(record.title) 기록")
-                        .accessibilityHint("오늘 날짜로 \(record.title) 기록 화면을 열어요")
+            .padding(.horizontal, SGSpacing.sm)
+            if typeSize.isAccessibilitySize {
+                LazyVGrid(columns: columns, spacing: SGSpacing.xs) { buttons }
+                    .padding(.horizontal, SGSpacing.sm)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: SGSpacing.xs) { buttons }
+                        .padding(.horizontal, SGSpacing.sm)
                 }
             }
         }
-        .padding(.horizontal, SGSpacing.sm)
         .padding(.top, SGSpacing.xxs)
         .padding(.bottom, SGSpacing.sm)
-        .sgPlate(cornerRadius: 18, emphasis: 1.2)
+        .sgPlate(cornerRadius: 18, tone: .vellum, emphasis: 1.2)
         .sgShadow(.card)
+    }
+
+    private var buttons: some View {
+        ForEach(records) { record in
+            Button { open(record) } label: {
+                QuickRecordLabel(record: record)
+                    .frame(minWidth: typeSize.isAccessibilitySize ? nil : 92)
+            }
+            .buttonStyle(QuickRecordButtonStyle(category: record.category))
+            .disabled(readOnly)
+            .accessibilityLabel("\(record.title) 기록")
+            .accessibilityHint("오늘 날짜로 \(record.title) 기록 화면을 열어요")
+        }
     }
 }
 
@@ -882,6 +901,7 @@ private struct QuickRecordLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
+        .padding(.horizontal, SGSpacing.xs)
         .frame(maxWidth: .infinity, minHeight: 52)
     }
 }

@@ -64,8 +64,6 @@ struct RecordsView: View {
                                  onOpen: { editing = EditorTarget(event: $0, date: $0.startDate) })
                         if let home = model.projection?.home {
                             UpcomingSection(items: home.upcoming, display: { model.projection?.eventDisplay?[$0.id] },
-                                            readOnly: model.isReadOnly,
-                                            onAdd: { editing = EditorTarget(event: nil, date: model.today) },
                                             onOpen: { editing = EditorTarget(event: $0, date: $0.startDate) })
                             if !home.completed {
                                 InventoryStrip(leave: home.leave, next: nextMilestone, headline: home.hero.headline)
@@ -449,7 +447,7 @@ private struct DayPanel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        SGCard {
+        SGCard(plate: .vellum) {
             VStack(alignment: .leading, spacing: SGSpacing.sm) {
                 HStack(spacing: SGSpacing.xs) {
                     RoundedRectangle(cornerRadius: 2).fill(.sg(SGColor.accent))
@@ -597,44 +595,27 @@ private struct MonthSummaryPlate: ViewModifier {
     }
 }
 
-/// "다가오는 일정" with the add button (Stitch "UPCOMING CIVIC AGENDAS").
-/// Stitch's "일정 신청" became 기록 추가: the app records, it files nothing.
+/// "다가오는 일정" (Stitch "UPCOMING CIVIC AGENDAS"). It used to carry its
+/// own filled 기록 추가 button, the third add control on this screen after
+/// the header's + and the day panel's 이 날에 기록 추가; the header's + adds
+/// for the selected day, so the section is a plain list now.
 private struct UpcomingSection: View {
     let items: [HomeModel.AgendaItem]
     let display: (ServiceEvent) -> EventDisplay?
-    let readOnly: Bool
-    let onAdd: () -> Void
     let onOpen: (ServiceEvent) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("다가오는 일정").font(SGTypography.sectionTitle).foregroundStyle(.sg(SGColor.textPrimary))
-                    SGWorldEyebrow("UPCOMING AGENDA")
-                }
-                .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button(action: onAdd) {
-                    Label("기록 추가", systemImage: "plus")
-                        .font(SGTypography.label)
-                        .padding(.horizontal, SGSpacing.sm)
-                        .frame(minHeight: SGSpacing.minimumHitTarget)
-                        .foregroundStyle(.sg(SGColor.onAccent))
-                        .background(.sg(SGColor.accent), in: RoundedRectangle(cornerRadius: SGRadius.control, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(readOnly)
-            }
+            SGBannerHeader("다가오는 일정", world: "AGENDA")
             if items.isEmpty {
-                SGCard {
+                SGCard(plate: .vellum) {
                     SGEmptyState(symbol: "sunrise", title: "예정된 일정이 없어요",
                                  message: "휴가를 정했다면 미리 기록해 두세요.")
                 }
             } else {
                 ForEach(items) { item in
                     Button { onOpen(item.event) } label: {
-                        SGCard(padding: SGSpacing.sm) {
+                        SGCard(padding: SGSpacing.sm, plate: .vellum) {
                             AgendaRow(item: item, display: display(item.event))
                         }
                     }
