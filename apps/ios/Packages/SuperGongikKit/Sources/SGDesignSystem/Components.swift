@@ -247,9 +247,16 @@ public struct SGProgressBar: View {
 /// `super_gongik_master_synthesis`); both stay gradients only, no imagery.
 public struct SGHeroBackground: View {
     let celebrate: Bool
+    let stars: Bool
     @Environment(\.sgTheme) private var theme
 
-    public init(celebrate: Bool = false) { self.celebrate = celebrate }
+    /// `stars`: Warrior's twinkling stars. Off by default: on card-sized
+    /// heroes (급여, 내 정보, 한눈에 보기) the stars landed on badges and
+    /// labels. Full-bleed backdrops with a clear sky ask for them.
+    public init(celebrate: Bool = false, stars: Bool = false) {
+        self.celebrate = celebrate
+        self.stars = stars
+    }
 
     public var body: some View {
         switch theme {
@@ -282,8 +289,10 @@ public struct SGHeroBackground: View {
                 // behind badges and stat tiles and read as cracks. The crest
                 // plate's cut corners carry the ornament instead.
                 // Twinkling stars (Stitch dark HUD); still with Reduce Motion.
-                SGStarfield()
-                    .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                if stars {
+                    SGStarfield()
+                        .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                }
             }
         }
     }

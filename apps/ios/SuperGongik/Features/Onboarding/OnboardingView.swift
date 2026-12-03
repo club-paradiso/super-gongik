@@ -75,7 +75,7 @@ struct OnboardingView: View {
 
     private var header: some View {
         ZStack(alignment: .bottomLeading) {
-            SGHeroBackground()
+            SGHeroBackground(stars: true)
             VStack(alignment: .leading, spacing: SGSpacing.sm) {
                 HStack(spacing: SGSpacing.sm) {
                     Image("BrandMark").resizable().frame(width: 44, height: 44)

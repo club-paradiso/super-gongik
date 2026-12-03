@@ -259,10 +259,16 @@ private struct SummaryCard: View {
                     .foregroundStyle(.sg(SGColor.heroAccent))
             }
             tileLayout {
+                // The rank sits on its own line under the tiles when the
+                // service month is known; repeating it inside the first tile
+                // made that tile taller than its neighbours.
+                let showsRankLine = money.compensation.equivalentRank != nil && money.compensation.serviceMonthOrdinal != nil
                 ForEach(money.compensation.components) { component in
-                    ComponentTile(component: component, rank: component.key == "BASE_PAY" ? money.compensation.equivalentRank : nil)
+                    ComponentTile(component: component,
+                                  rank: component.key == "BASE_PAY" && !showsRankLine ? money.compensation.equivalentRank : nil)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             if let rank = money.compensation.equivalentRank, let ordinal = money.compensation.serviceMonthOrdinal {
                 Text("\(rank) · 복무 \(ordinal)개월 차")
                     .font(SGTypography.label).monospacedDigit()
@@ -334,8 +340,9 @@ private struct ComponentTile: View {
                 Text(detail).font(SGTypography.micro).foregroundStyle(.sg(SGColor.heroForeground3))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(SGSpacing.xs)
+        // Equal heights: a tile with a detail line no longer stands taller.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.sg(SGColor.heroTrack), in: RoundedRectangle(cornerRadius: SGRadius.control, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -363,20 +370,40 @@ private struct UnresolvedCard: View {
                     Button("복무 설정 열기", action: onOpenProfile)
                         .buttonStyle(SGSecondaryButtonStyle())
                 } else {
-                    VStack(spacing: SGSpacing.xs) {
+                    // One row per input, like a settings list. As stacked
+                    // full-width buttons (with 근무일 확인 above the card)
+                    // the screen read as a wall of four equal buttons.
+                    VStack(spacing: 0) {
                         ForEach(actions) { action in
+                            Divider().overlay(.sg(SGColor.border))
                             Button {
                                 open(action.target)
                             } label: {
-                                Label(action.title, systemImage: symbol(action.target))
-                                    .frame(maxWidth: .infinity)
+                                HStack(spacing: SGSpacing.sm) {
+                                    Image(systemName: symbol(action.target))
+                                        .foregroundStyle(.sg(SGColor.accent))
+                                        .frame(width: 24)
+                                        .accessibilityHidden(true)
+                                    Text(action.title)
+                                        .font(SGTypography.bodyStrong)
+                                        .foregroundStyle(.sg(SGColor.textPrimary))
+                                        .multilineTextAlignment(.leading)
+                                    Spacer(minLength: SGSpacing.xs)
+                                    Image(systemName: "chevron.right")
+                                        .font(SGTypography.caption)
+                                        .foregroundStyle(.sg(SGColor.textTertiary))
+                                        .accessibilityHidden(true)
+                                }
+                                .frame(minHeight: SGSize.rowMinHeight)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(SGSecondaryButtonStyle())
+                            .buttonStyle(.plain)
                             .accessibilityHint(hint(action.target))
                         }
+                        Divider().overlay(.sg(SGColor.border))
                         Button("복무 설정 전체 열기", action: onOpenProfile)
                             .font(SGTypography.caption)
-                            .frame(minHeight: SGSpacing.minimumHitTarget)
+                            .frame(maxWidth: .infinity, minHeight: SGSpacing.minimumHitTarget, alignment: .leading)
                     }
                 }
             }

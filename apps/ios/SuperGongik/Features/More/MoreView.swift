@@ -60,18 +60,16 @@ struct MoreView: View {
                         VStack(alignment: .leading, spacing: SGSpacing.md) {
                             AppHeader(hero: model.projection?.home?.hero)
                             ScreenTitle(title: "내 정보", world: "CHARACTER")
+                            // In the title's section: as a section of its own
+                            // the card sat a full section gap under the title.
+                            if let profile = model.profile, let hero = model.projection?.home?.hero {
+                                CharacterCard(profile: profile, hero: hero)
+                            }
                         }
                         .id(Self.topID)
                     }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
-                    if let profile = model.profile, let hero = model.projection?.home?.hero {
-                        Section {
-                            CharacterCard(profile: profile, hero: hero)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    }
                     if let profile = model.profile {
                         Section {
                             Button {
@@ -173,6 +171,9 @@ struct MoreView: View {
             // A grouped List starts ~35 pt lower than a ScrollView; without
             // this the app header sat lower on 내 정보 than on the other tabs.
             .contentMargins(.top, 0, for: .scrollContent)
+            // The same side gutter as the other tabs (the grouped list's
+            // default is wider, so 내 정보 sat further in than 홈 or 급여).
+            .contentMargins(.horizontal, SGSpacing.gutter, for: .scrollContent)
             .sgScreenChrome()
             .navigationTitle("내 정보")
             .toolbar(.hidden, for: .navigationBar)
@@ -264,7 +265,6 @@ private struct CharacterCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: SGSpacing.xxxs) {
-                    SGWorldEyebrow("CHARACTER", tint: SGColor.heroAccent)
                     Text("내 복무")
                         .font(SGTypography.cardTitle)
                         .foregroundStyle(.sg(SGColor.heroForeground))
@@ -287,7 +287,11 @@ private struct CharacterCard: View {
         }
         .padding(SGSpacing.lg)
         .background { SGHeroBackground(celebrate: false) }
-        .sgHeroPlate(cornerRadius: SGRadius.hero)
+        // A rounded card in both themes: the grouped list clips its rows to
+        // rounded corners, which left a crest plate half cut, half round.
+        .clipShape(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous).strokeBorder(.sg(SGColor.heroBorder)))
+        .sgWarriorFrame(cornerRadius: SGRadius.hero)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
     }

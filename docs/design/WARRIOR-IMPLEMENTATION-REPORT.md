@@ -195,3 +195,20 @@ button in the scrolling row passed). Screens checked on the simulator in
 Warrior Light and Dark; evidence `qa-2026/warrior-v2/ios-home-second-pass.jpg`
 (before · after light · after dark). Standard was not re-captured for this
 pass, and the web has no nine-button tray, so it is unchanged.
+
+### Third pass (2026-12-03): 급여 and 내 정보
+
+| Found                                                                                                           | Change                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 급여: four full-width buttons of equal weight in a row (근무일 확인, two inputs, 복무 설정 전체 열기)           | The inputs are list rows with a chevron inside the card; 근무일 확인 stays the one button. Both themes |
+| 급여: the first component tile stood taller than the others, and 상병 상당 appeared twice                       | Equal heights; the rank shows once, on the line under the tiles. Both themes                           |
+| 급여 · 내 정보 (Warrior): stars landed on the 기본 보수만 badge and card labels                                 | `SGHeroBackground(stars:)` is off by default; onboarding and the lock screen ask for stars             |
+| 내 정보: a full section gap between the title and the card; the page sat further in than the other tabs         | One section; the side gutter matches. Both themes                                                      |
+| 내 정보 (Warrior): CHARACTER shown twice; the card half cut, half round because the grouped list clips its rows | One label; the card is a rounded card with a gilded edge                                               |
+
+No string was added. Verified: `swift test` 85 of 85, app tests 37 of 37;
+evidence `qa-2026/warrior-v2/ios-pay-profile-third-pass.jpg`.
+`ui-flows.sh "iPhone 16"`: 12 of 14 on this Mac. `testDuplicateAnnualLeaveIsRefused`
+then passed 2 of 2 on rerun; `testCaptureFigmaScreens` passed 1 of 2, failing
+with a different XCUITest timeout each time ("evaluating UI query",
+"synthesizing event") — host timeouts on this machine, left to CI.
