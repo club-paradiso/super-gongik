@@ -15,9 +15,10 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     let openTab: (AppTab) -> Void
-    @State private var editorDate: CivilDate?
-    @State private var editorType: String?
-    @State private var editorPatch: [String: JSONValue] = [:]
+    /// A new record opened from the quick-record tray. Date, type and patch
+    /// travel in the one sheet item: kept as separate state, the sheet could
+    /// read a stale type and open as 연가 (the editor's default).
+    @State private var newRecord: NewRecord?
     @State private var showingLedger: Bool
     @State private var milestones: [ServiceMilestoneItem] = []
     /// A record opened from the 홈 agenda (same editor as 캘린더).
@@ -28,6 +29,13 @@ struct TodayView: View {
     /// 이번 달 근무일 확인 opened from the setup checklist.
     @State private var showingAttendance = false
     @Environment(\.tabReselect) private var reselect
+
+    struct NewRecord: Identifiable {
+        let id = UUID()
+        let date: CivilDate
+        let type: String?
+        let patch: [String: JSONValue]
+    }
 
     struct SetupSection: Identifiable {
         let section: ProfileEditView.Section
@@ -65,9 +73,8 @@ struct TodayView: View {
                                     records: QuickRecord.all(workdayStart: profile.workdayStartTime,
                                                              workdayEnd: profile.workdayEndTime),
                                     open: { record in
-                                        editorType = record?.type
-                                        editorPatch = record?.patch ?? [:]
-                                        editorDate = model.today
+                                        newRecord = NewRecord(date: model.today, type: record?.type,
+                                                              patch: record?.patch ?? [:])
                                     })
                                     .padding(.top, -SGSpacing.sm)
                             }
@@ -124,8 +131,8 @@ struct TodayView: View {
             .onChange(of: reselect) {
                 if showingLedger { showingLedger = false } else { withAnimation { scroll.scrollTo(edge: .top) } }
             }
-            .sheet(item: $editorDate) { date in
-                EventEditorSheet(event: nil, initialDate: date, initialType: editorType, initialPatch: editorPatch)
+            .sheet(item: $newRecord) { item in
+                EventEditorSheet(event: nil, initialDate: item.date, initialType: item.type, initialPatch: item.patch)
             }
             .sheet(item: $editingEvent) { event in
                 EventEditorSheet(event: event, initialDate: event.startDate)
