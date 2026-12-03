@@ -123,7 +123,7 @@ struct PrivacyCoverView: View {
 
     var body: some View {
         ZStack {
-            SGHeroBackground().ignoresSafeArea()
+            SGHeroBackground(stars: true).ignoresSafeArea()
             VStack(spacing: SGSpacing.md) {
                 Image("BrandMark").resizable().frame(width: SGSize.brandMark, height: SGSize.brandMark)
                     .accessibilityHidden(true)

@@ -110,9 +110,13 @@ public struct SGWorldTag: View {
                     .foregroundStyle(.sg(tint))
                     .lineLimit(1)
                     .fixedSize()
-                    .padding(.horizontal, 6)
+                    .padding(.leading, 6)
+                    .padding(.trailing, 10)
                     .padding(.vertical, 2)
-                    .background(.sg(fill), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    // A ribbon with a notched tail and a gilded hairline
+                    // (the tag only exists in Warrior).
+                    .background(.sg(fill), in: SGRibbonShape())
+                    .overlay(SGRibbonShape().strokeBorder(.sg(SGColor.crestEdgeSoft), lineWidth: 1))
                 Color.clear.frame(width: 0, height: 0)
             }
             .layoutPriority(-1)
