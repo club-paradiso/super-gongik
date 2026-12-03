@@ -1463,3 +1463,46 @@ ul.snapshot-list li div {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+.institution-live {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.institution-live ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.institution-live button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.institution-live button small {
+  color: var(--text-secondary);
+}
+
+.institution-live button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.institution-live-note {
+  display: block;
+  margin-top: 8px;
+  color: var(--text-secondary);
+}

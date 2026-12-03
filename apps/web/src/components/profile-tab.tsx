@@ -39,6 +39,7 @@ import { StorageStatusPanel } from "@/components/storage-health";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { useCloud } from "@/hooks/use-cloud";
+import { useInstitutionSearch } from "@/hooks/use-institution-search";
 import { useSeoulToday } from "@/hooks/use-seoul-today";
 import { WorldEyebrow } from "@/components/ui/world-eyebrow";
 import { useTheme } from "@/hooks/use-theme";
@@ -417,6 +418,7 @@ function ProfileForm({
   const [customMeal, setCustomMeal] = useState(
     profile.defaultMealAllowanceOverride !== null,
   );
+  const institutionSearch = useInstitutionSearch(institutionName);
   const institutionRates = useMemo(
     () =>
       institutionName.trim() === ""
@@ -916,6 +918,51 @@ function ProfileForm({
               기관명을 입력하면 등록된 공식 자료에서 중식비·교통비 기준을 찾아
               보여드려요. 값은 확인 후 저장해야 반영돼요.
             </small>
+            {institutionSearch.status === "OK" &&
+            institutionSearch.results.length > 0 &&
+            !(
+              institutionSearch.results.length === 1 &&
+              institutionSearch.results[0]!.name === institutionName.trim()
+            ) ? (
+              <div className="institution-live" role="status">
+                <small>
+                  병무청 복무기관 목록에서 찾았어요. 눌러서 고르세요.
+                </small>
+                <ul>
+                  {institutionSearch.results.map((hit) => (
+                    <li key={hit.code}>
+                      <button
+                        type="button"
+                        onClick={() => changeInstitution(hit.name)}
+                      >
+                        <strong>{hit.name}</strong>
+                        <small>
+                          {[
+                            hit.parent && hit.parent !== hit.name
+                              ? hit.parent
+                              : null,
+                            hit.category,
+                            hit.office,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : institutionSearch.status === "OK" &&
+              institutionSearch.results.length === 0 ? (
+              <small className="institution-live-note" role="status">
+                병무청 목록에 같은 이름이 없어요. 이름을 다시 확인하거나 직접
+                입력해도 돼요.
+              </small>
+            ) : institutionSearch.status === "UNAVAILABLE" ? (
+              <small className="institution-live-note" role="status">
+                병무청 기관 목록을 지금은 불러오지 못했어요. 직접 입력해도 돼요.
+              </small>
+            ) : null}
             {institutionRates?.status === "MATCHED" ? (
               <div className="institution-rates" role="status">
                 <strong>{institutionRates.institution.name}</strong>
