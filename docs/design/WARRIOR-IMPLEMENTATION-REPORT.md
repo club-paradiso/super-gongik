@@ -154,12 +154,13 @@ are all under `[data-theme="warrior"]`.
 | Korean UX lint                                                                                                    | not run: no Korean string was added or changed                                                                                                                                                            |
 | Figma `SG · Color`                                                                                                | `ornament/crest-edge` (`260:2`), `ornament/crest-edge-soft` (`260:3`) added: transparent in Light/Dark, the values above in Warrior Light/Dark. Page 52 frames are not redrawn (see `deviations.json`)    |
 
-`apps/ios/scripts/ui-flows.sh "iPhone 16"` did **not** complete: with three
-simulators booted on this 8 GB Mac (load average 39) the first test failed
-after 926 s with "Unable to perform work on main run loop, process main
-thread busy for 30.0s" at `SGUITestSupport.swift:49`, a host timeout, after
-two onboarding captures. The run was stopped and its simulator deleted; the
-UI flows and the advisory Figma comparison are left to CI.
+`apps/ios/scripts/ui-flows.sh "iPhone 16"`: **PASS** on 2026-12-03 —
+executed 14, passed 14, failed 0 (66 captures), run after merging `main`
+(`163bb79`) with one simulator booted. The first attempt on 2026-12-02 did
+not complete: with three simulators booted on this 8 GB Mac (load average 39) it timed out with "main thread busy for 30.0s". On CI the same day
+`testExtraQuickRecordsOpenTheirType` failed on iPhone 16; that was a bug on
+`main` (공가 opened as 연가), fixed by #134 and merged here. The advisory
+Figma comparison was not reviewed.
 
 Evidence: `qa-2026/warrior-v2/ios-*.jpg` (Standard Light before · Warrior
 Light before · Warrior Light after · Warrior Dark after; the Standard 캘린더
