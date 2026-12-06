@@ -243,7 +243,9 @@ private struct JourneyHero: View {
         VStack(spacing: SGSpacing.md) {
             topRow
             VStack(spacing: SGSpacing.xs) {
+                // Over the artwork: a soft navy edge keeps the thin label readable.
                 SGWorldEyebrow(worldTitle, tint: SGColor.heroAccent)
+                    .shadow(color: SGBrand.midnight.color.opacity(0.9), radius: 3)
                 Text(hero.eyebrow)
                     .font(SGTypography.label)
                     .foregroundStyle(.sg(SGColor.heroForeground2))
@@ -305,7 +307,7 @@ private struct JourneyHero: View {
         .frame(maxWidth: .infinity)
         .background { HeroSky(celebrate: celebrates) }
         .clipShape(Self.shape)
-        .overlay { SGHeroCrest(cornerRadius: 32).clipShape(Self.shape) }
+        .overlay { SGHeroCrest(cornerRadius: 32, topRadius: 0).clipShape(Self.shape) }
         .sgShadow(.hero)
         .environment(\.colorScheme, .dark)
     }
@@ -809,9 +811,16 @@ struct QuickRecord: Identifiable, Equatable {
     static func == (lhs: QuickRecord, rhs: QuickRecord) -> Bool { lhs.id == rhs.id }
 }
 
-/// The white tray under the hero: nine one-tap records and "다른 기록".
+/// The tray under the hero: nine one-tap records and "다른 기록".
 /// Replaces the earlier 연가 사용 / 급여 명세 / 근무기록 추가 row: 급여 stays
 /// one tap away in the tab bar and the 이번 달 급여 tile.
+///
+/// The records sit in one row that scrolls sideways. As a 3 × 3 grid the
+/// tray filled the lower half of the first screen and pushed today's agenda
+/// and the status tiles out of sight (owner review, 2026-12-03); the fourth
+/// button is cut by the edge so the row reads as scrollable. At
+/// accessibility text sizes the buttons stay a two-column grid, where a
+/// sideways row would show barely one of them.
 private struct QuickRecordTray: View {
     let readOnly: Bool
     let records: [QuickRecord]
@@ -819,8 +828,7 @@ private struct QuickRecordTray: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: SGSpacing.xs),
-              count: typeSize.isAccessibilitySize ? 2 : 3)
+        Array(repeating: GridItem(.flexible(), spacing: SGSpacing.xs), count: 2)
     }
 
     var body: some View {
@@ -845,22 +853,34 @@ private struct QuickRecordTray: View {
                 .disabled(readOnly)
                 .accessibilityLabel("다른 기록 추가")
             }
-            LazyVGrid(columns: columns, spacing: SGSpacing.xs) {
-                ForEach(records) { record in
-                    Button { open(record) } label: { QuickRecordLabel(record: record) }
-                        .buttonStyle(QuickRecordButtonStyle(category: record.category))
-                        .disabled(readOnly)
-                        .accessibilityLabel("\(record.title) 기록")
-                        .accessibilityHint("오늘 날짜로 \(record.title) 기록 화면을 열어요")
+            .padding(.horizontal, SGSpacing.sm)
+            if typeSize.isAccessibilitySize {
+                LazyVGrid(columns: columns, spacing: SGSpacing.xs) { buttons }
+                    .padding(.horizontal, SGSpacing.sm)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: SGSpacing.xs) { buttons }
+                        .padding(.horizontal, SGSpacing.sm)
                 }
             }
         }
-        .padding(.horizontal, SGSpacing.sm)
         .padding(.top, SGSpacing.xxs)
         .padding(.bottom, SGSpacing.sm)
-        .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .sgPlate(cornerRadius: 18, tone: .vellum, emphasis: 1.2)
         .sgShadow(.card)
-        .sgWarriorFrame(cornerRadius: 18, emphasis: 1.2)
+    }
+
+    private var buttons: some View {
+        ForEach(records) { record in
+            Button { open(record) } label: {
+                QuickRecordLabel(record: record)
+                    .frame(minWidth: typeSize.isAccessibilitySize ? nil : 92)
+            }
+            .buttonStyle(QuickRecordButtonStyle(category: record.category))
+            .disabled(readOnly)
+            .accessibilityLabel("\(record.title) 기록")
+            .accessibilityHint("오늘 날짜로 \(record.title) 기록 화면을 열어요")
+        }
     }
 }
 
@@ -881,6 +901,7 @@ private struct QuickRecordLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
+        .padding(.horizontal, SGSpacing.xs)
         .frame(maxWidth: .infinity, minHeight: 52)
     }
 }
@@ -888,11 +909,12 @@ private struct QuickRecordLabel: View {
 private struct QuickRecordButtonStyle: ButtonStyle {
     let category: SGEventCategory
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.sgTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.sg(category.chipForeground))
-            .background(.sg(category.chipBackground), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .background(.sg(category.chipBackground), in: theme.tileShape(cornerRadius: 13))
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .contentShape(Rectangle())
@@ -900,35 +922,6 @@ private struct QuickRecordButtonStyle: ButtonStyle {
 }
 
 // MARK: Ledger
-
-/// Stitch section header: a short accent bar, the Korean title, a world tag
-/// and an optional trailing control. Drawn in both themes.
-private struct CodexSectionHeader<Trailing: View>: View {
-    let title: String
-    let world: String
-    @ViewBuilder var trailing: Trailing
-    @Environment(\.sgTheme) private var theme
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Capsule()
-                .fill(theme == .warrior
-                      ? AnyShapeStyle(LinearGradient(colors: [SGGlow.gold, SGGlow.amber], startPoint: .top, endPoint: .bottom))
-                      : AnyShapeStyle(.sg(SGColor.accent)))
-                .frame(width: 4, height: 15)
-                .shadow(color: SGGlow.gold.opacity(theme == .warrior ? 0.7 : 0), radius: 4)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(SGTypography.title3)
-                .foregroundStyle(.sg(SGColor.textPrimary))
-                .accessibilityAddTraits(.isHeader)
-                .layoutPriority(1)
-            SGWorldTag(world)
-            Spacer(minLength: SGSpacing.xs)
-            trailing
-        }
-    }
-}
 
 /// Stitch "복무 현황 원장": four tiles in a 2 × 2 grid — leave, pay,
 /// service progress and the next milestone. Values are the core's; Stitch's
@@ -946,7 +939,7 @@ private struct LedgerGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
-            CodexSectionHeader(title: "복무 현황", world: "CIVIC LEDGER") { EmptyView() }
+            SGBannerHeader("복무 현황", world: "CIVIC LEDGER")
             let columns = typeSize.isAccessibilitySize
                 ? [GridItem(.flexible())]
                 : [GridItem(.flexible(), spacing: SGSpacing.sm), GridItem(.flexible(), spacing: SGSpacing.sm)]
@@ -1066,7 +1059,7 @@ private struct SetupChecklist: View {
 
     var body: some View {
         let done = steps.filter(\.done).count
-        SGCard {
+        SGCard(plate: .vellum) {
             VStack(alignment: .leading, spacing: SGSpacing.sm) {
                 HStack(alignment: .firstTextBaseline, spacing: SGSpacing.xs) {
                     Text("이것만 채우면 연가·급여가 보여요")
@@ -1166,19 +1159,19 @@ private struct LedgerTile<Value: View, Footer: View>: View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
             HStack(alignment: .center) {
                 // "sf:" names an SF Symbol where Stitch's set has no icon.
-                Group {
-                    if symbol.hasPrefix("sf:") {
-                        Image(systemName: String(symbol.dropFirst(3)))
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 16, height: 16)
-                            .accessibilityHidden(true)
-                    } else {
-                        StitchIcon(symbol, size: 16)
+                SGSigil(side: 30, cornerRadius: 8) {
+                    Group {
+                        if symbol.hasPrefix("sf:") {
+                            Image(systemName: String(symbol.dropFirst(3)))
+                                .font(.system(size: 14, weight: .semibold))
+                                .frame(width: 16, height: 16)
+                                .accessibilityHidden(true)
+                        } else {
+                            StitchIcon(symbol, size: 16)
+                        }
                     }
-                }
                     .foregroundStyle(.sg(iconTint))
-                    .frame(width: 30, height: 30)
-                    .background(.sg(SGColor.surfaceInteractive), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
                 Spacer(minLength: SGSpacing.xxs)
                 if let badge {
                     Text(badge.1)
@@ -1205,9 +1198,8 @@ private struct LedgerTile<Value: View, Footer: View>: View {
         }
         .padding(SGSpacing.sm + 2)
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .sgPlate(cornerRadius: 14)
         .sgShadow(.small)
-        .sgWarriorFrame(cornerRadius: 14)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1220,7 +1212,7 @@ private struct WorkdaySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
-            CodexSectionHeader(title: "실질 복무일수", world: "WORKDAYS") { EmptyView() }
+            SGBannerHeader("실질 복무일수", world: "WORKDAYS")
             if let items = workdays.items, !items.isEmpty {
                 let columns = typeSize.isAccessibilitySize
                     ? [GridItem(.flexible())]
@@ -1252,7 +1244,7 @@ private struct WorkdaySection: View {
         }
         .padding(SGSpacing.sm + 2)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .sgPlate(cornerRadius: 14)
         .sgShadow(.small)
         .accessibilityElement(children: .combine)
     }
@@ -1342,7 +1334,7 @@ private struct AgendaSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SGSpacing.sm) {
-            CodexSectionHeader(title: "다가오는 일정", world: "AGENDA") {
+            SGBannerHeader("다가오는 일정", world: "AGENDA") {
                 Button(action: openCalendar) {
                     HStack(spacing: 2) {
                         Text("전체보기")
@@ -1368,7 +1360,7 @@ private struct AgendaSection: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(SGSpacing.md)
-                .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .sgPlate(cornerRadius: 14, tone: .vellum, emphasis: 0.6)
                 .sgShadow(.small)
             } else {
                 ForEach(items) { item in
@@ -1378,14 +1370,13 @@ private struct AgendaSection: View {
                         AgendaRow(item: item, display: projection.eventDisplay?[item.event.id])
                             .padding(.horizontal, SGSpacing.sm)
                             .padding(.vertical, SGSpacing.xxs)
-                            .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .sgPlate(cornerRadius: 14, tone: .vellum, emphasis: 0.6)
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(SGPressableStyle())
                     .accessibilityHint("기록 수정")
                     .accessibilityIdentifier("home.agenda.row")
                     .sgShadow(.small)
-                    .sgWarriorFrame(cornerRadius: 14, emphasis: 0.6)
                 }
             }
         }
@@ -1468,9 +1459,8 @@ private struct JourneyNote: View {
             LinearGradient(colors: [RGB(0x0C1446).color, RGB(0x2A2A7A).color, RGB(0x5952AD).color],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .sgHeroPlate(cornerRadius: 18, border: false)
         .sgShadow(.card)
-        .sgWarriorFrame(cornerRadius: 18, emphasis: 1.4)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
     }

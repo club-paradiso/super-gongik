@@ -75,7 +75,7 @@ struct OnboardingView: View {
 
     private var header: some View {
         ZStack(alignment: .bottomLeading) {
-            SGHeroBackground()
+            SGHeroBackground(stars: true)
             VStack(alignment: .leading, spacing: SGSpacing.sm) {
                 HStack(spacing: SGSpacing.sm) {
                     Image("BrandMark").resizable().frame(width: 44, height: 44)
@@ -98,7 +98,7 @@ struct OnboardingView: View {
             .padding(SGSpacing.lg)
         }
         .frame(minHeight: step == 0 ? 240 : 180)
-        .clipShape(RoundedRectangle(cornerRadius: SGRadius.hero, style: .continuous))
+        .sgHeroPlate(cornerRadius: SGRadius.hero, border: false)
         .padding(.top, SGSpacing.xs)
     }
 

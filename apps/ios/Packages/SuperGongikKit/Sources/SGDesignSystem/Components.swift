@@ -1,25 +1,40 @@
 import SwiftUI
 
 /// Standard operational surface: flat, 1 pt border, card radius.
+///
+/// `plate` turns the card into a Warrior crest plate (`SGPlate`) for the
+/// summary surfaces that carry the theme; without it the card keeps the
+/// rounded surface in both themes, which is what forms, ledgers and pay
+/// statements use. The standard theme draws the same card either way.
 public struct SGCard<Content: View>: View {
     private let padding: CGFloat
+    private let plate: SGPlateTone?
     private let content: Content
 
-    public init(padding: CGFloat = SGSpacing.md, @ViewBuilder content: () -> Content) {
+    public init(padding: CGFloat = SGSpacing.md, plate: SGPlateTone? = nil, @ViewBuilder content: () -> Content) {
         self.padding = padding
+        self.plate = plate
         self.content = content()
     }
 
     public var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous)
-                    .strokeBorder(.sg(SGColor.border), lineWidth: 1))
-            .sgShadow(.small)
-            .sgWarriorFrame(cornerRadius: SGRadius.card, emphasis: 0.7)
+        if let plate {
+            content
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .sgPlate(cornerRadius: SGRadius.card, tone: plate, border: true)
+                .sgShadow(.small)
+        } else {
+            content
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.sg(SGColor.surface), in: RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: SGRadius.card, style: .continuous)
+                        .strokeBorder(.sg(SGColor.border), lineWidth: 1))
+                .sgShadow(.small)
+                .sgWarriorFrame(cornerRadius: SGRadius.card, emphasis: 0.7)
+        }
     }
 }
 
@@ -232,9 +247,16 @@ public struct SGProgressBar: View {
 /// `super_gongik_master_synthesis`); both stay gradients only, no imagery.
 public struct SGHeroBackground: View {
     let celebrate: Bool
+    let stars: Bool
     @Environment(\.sgTheme) private var theme
 
-    public init(celebrate: Bool = false) { self.celebrate = celebrate }
+    /// `stars`: Warrior's twinkling stars. Off by default: on card-sized
+    /// heroes (급여, 내 정보, 한눈에 보기) the stars landed on badges and
+    /// labels. Full-bleed backdrops with a clear sky ask for them.
+    public init(celebrate: Bool = false, stars: Bool = false) {
+        self.celebrate = celebrate
+        self.stars = stars
+    }
 
     public var body: some View {
         switch theme {
@@ -263,23 +285,14 @@ public struct SGHeroBackground: View {
                 RadialGradient(
                     colors: [RGB(0xFFDEA7).color.opacity(celebrate ? 0.34 : 0.18), SGBrand.ember.color.opacity(0.08), .clear],
                     center: UnitPoint(x: 0.5, y: 1.3), startRadius: 0, endRadius: 300)
-                // Two halo arcs behind the D-day, upper trailing side. Static.
-                GeometryReader { proxy in
-                    ZStack {
-                        Circle().strokeBorder(.sg(SGColor.heroHalo), lineWidth: 1).frame(width: 260, height: 260)
-                        Circle().strokeBorder(.sg(SGColor.heroHalo), lineWidth: 1).frame(width: 176, height: 176)
-                    }
-                    .position(x: proxy.size.width - 36, y: 104)
-                }
-                // The arcs and stars stay in the sky above the content: on
-                // card-sized heroes they used to run through the stat tiles
-                // and read as cracks in the text.
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.18),
-                                             .init(color: .clear, location: 0.42)],
-                                     startPoint: .top, endPoint: .bottom))
+                // No halo arcs: on card-sized heroes (급여, 내 정보) they ran
+                // behind badges and stat tiles and read as cracks. The crest
+                // plate's cut corners carry the ornament instead.
                 // Twinkling stars (Stitch dark HUD); still with Reduce Motion.
-                SGStarfield()
-                    .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                if stars {
+                    SGStarfield()
+                        .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                }
             }
         }
     }
@@ -290,13 +303,23 @@ public struct SGHeroBackground: View {
 /// full-screen hero backgrounds (onboarding, privacy lock) do not use it.
 public struct SGHeroCrest: View {
     let cornerRadius: CGFloat
+    let topRadius: CGFloat?
     @Environment(\.sgTheme) private var theme
 
-    public init(cornerRadius: CGFloat = SGRadius.hero) { self.cornerRadius = cornerRadius }
+    /// `topRadius`: the radius of the two top corners when it differs from
+    /// the bottom (0 for a full-bleed hero that is square at the top; the
+    /// rounded top corners of a full crest used to cross the hero's pills).
+    public init(cornerRadius: CGFloat = SGRadius.hero, topRadius: CGFloat? = nil) {
+        self.cornerRadius = cornerRadius
+        self.topRadius = topRadius
+    }
 
     public var body: some View {
         if theme.showsOrnaments {
-            RoundedRectangle(cornerRadius: cornerRadius - SGSpacing.iconGap, style: .continuous)
+            let bottom = cornerRadius - SGSpacing.iconGap
+            let top = topRadius.map { max(0, $0 - SGSpacing.iconGap) } ?? bottom
+            UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                   bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
                 .strokeBorder(.sg(SGColor.heroOrnament), lineWidth: 1)
                 .padding(SGSpacing.iconGap)
                 .allowsHitTesting(false)

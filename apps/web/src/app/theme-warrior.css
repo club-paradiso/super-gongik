@@ -22,6 +22,8 @@
   --ornament-soft: transparent;
   --hero-ornament: transparent;
   --hero-halo: transparent;
+  --crest-edge: transparent;
+  --crest-edge-soft: transparent;
 }
 
 :root[data-theme="warrior"] {
@@ -52,6 +54,9 @@
   --ornament-soft: rgb(180 138 54 / 30%);
   --hero-ornament: rgb(253 207 124 / 40%);
   --hero-halo: rgb(253 207 124 / 16%);
+  /* Crest plates (SGColor.crestEdge / crestEdgeSoft): bronze on vellum. */
+  --crest-edge: #b48a36;
+  --crest-edge-soft: rgb(180 138 54 / 45%);
 
   /* Deeper night sky with a gold horizon (Stitch master_synthesis). */
   --gradient-brand: linear-gradient(
@@ -105,6 +110,8 @@
 
     --ornament: #b8964f;
     --ornament-soft: rgb(253 207 124 / 28%);
+    --crest-edge: rgb(253 207 124 / 90%);
+    --crest-edge-soft: rgb(253 207 124 / 32%);
 
     --desktop-backdrop: #06081a;
 
@@ -151,19 +158,20 @@
   color: var(--hero-accent);
 }
 
-/* Section banner: a 3 px accent bar before summary section titles. Ledger
-   cards already lead with an accent icon, so they get no bar. */
+/* Section banner: a gilded pennant (iOS `SGPennantShape`) before summary
+   section titles. Ledger cards already lead with an accent icon, so they
+   get no mark. */
 [data-theme="warrior"] .home-card__head h2::before,
 [data-theme="warrior"] .quick-actions__title::before,
 [data-theme="warrior"] .profile-section-head h2::before {
   content: "";
   display: inline-block;
-  width: 3px;
-  height: 0.95em;
+  width: 9px;
+  height: 1.05em;
   margin-right: var(--space-2);
-  border-radius: 2px;
-  background: var(--accent-primary);
-  vertical-align: -0.12em;
+  background: linear-gradient(180deg, #fdcf7c 0%, #fda870 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  vertical-align: -0.16em;
 }
 
 /* Hero crest: halo arcs behind the D-day and an inset gilded hairline. */
@@ -494,7 +502,9 @@
    Tokens are re-scoped on the plate, so dates, marks, chips, today and the
    selection follow the dark Warrior palette without per-element rules. */
 [data-theme="warrior"] .month-card,
-[data-theme="warrior"] .money-summary {
+[data-theme="warrior"] .money-summary,
+[data-theme="warrior"] .stat-card,
+[data-theme="warrior"] .quick-actions button {
   --surface: #13173d;
   --surface-raised: #1b204e;
   --surface-interactive: rgb(255 255 255 / 9%);
@@ -581,12 +591,12 @@
 [data-theme="warrior"] .money-history > h2::before {
   content: "";
   display: inline-block;
-  width: 3px;
-  height: 0.95em;
+  width: 9px;
+  height: 1.05em;
   margin-right: var(--space-2);
-  border-radius: 2px;
-  background: var(--accent-primary);
-  vertical-align: -0.12em;
+  background: linear-gradient(180deg, #fdcf7c 0%, #fda870 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  vertical-align: -0.16em;
 }
 
 /* Quest log: records of the selected day lead with a gilded edge. */
@@ -714,12 +724,12 @@
 [data-theme="warrior"] .settings-group__title::before {
   content: "";
   display: inline-block;
-  width: 3px;
-  height: 0.95em;
+  width: 9px;
+  height: 1.05em;
   margin-right: var(--space-2);
-  border-radius: 2px;
-  background: var(--accent-primary);
-  vertical-align: -0.12em;
+  background: linear-gradient(180deg, #fdcf7c 0%, #fda870 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  vertical-align: -0.16em;
 }
 
 /* Desktop side navigation: the world name sits beside the label on the
@@ -746,4 +756,163 @@
 
 [data-theme="warrior"] .desktop-nav .tab-button--active .tab-button__world {
   color: #fdcf7c;
+}
+
+/* ── Warrior v2 · 야간 문장판 (night crest plates) ───────────────────────
+   The theme's summary surfaces change shape, not only colour: two cut
+   corners (top left, bottom right) with a gilded stroke on each cut, the
+   same silhouette as iOS `SGCrestShape` (SGDesignSystem/Crest.swift).
+
+   - night plates (Stitch dark HUD, in both colour schemes): the stat tiles,
+     quick actions, the month card, the pay summary and the character card;
+   - vellum plates (the theme's own surface): home cards and the setup
+     checklist;
+   - forms, sheets, ledgers and the pay statement keep the plain palette.
+
+   Decorative and static: there is nothing here for Reduce Motion to stop.
+   `clip-path` would also clip a focus ring, so focus is drawn inside. */
+[data-theme="warrior"] {
+  --crest-cut: 13px;
+  --crest-stroke: linear-gradient(
+    135deg,
+    transparent 50%,
+    var(--crest-edge) 50% calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+  --crest-stroke-end: linear-gradient(
+    315deg,
+    transparent 50%,
+    var(--crest-edge) 50% calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+  --crest-clip: polygon(
+    var(--crest-cut) 0,
+    100% 0,
+    100% calc(100% - var(--crest-cut)),
+    calc(100% - var(--crest-cut)) 100%,
+    0 100%,
+    0 var(--crest-cut)
+  );
+}
+
+[data-theme="warrior"] .month-card,
+[data-theme="warrior"] .money-summary,
+[data-theme="warrior"] .stat-card,
+[data-theme="warrior"] .quick-actions button,
+[data-theme="warrior"] .character-card {
+  /* Inside a night plate the cut corners are gold in both schemes. */
+  --crest-edge: rgb(253 207 124 / 90%);
+  --crest-edge-soft: rgb(253 207 124 / 32%);
+
+  border-color: var(--crest-edge-soft);
+  border-radius: 5px;
+  background:
+    var(--crest-stroke) top left / var(--crest-cut) var(--crest-cut) no-repeat
+      border-box,
+    var(--crest-stroke-end) bottom right / var(--crest-cut) var(--crest-cut)
+      no-repeat border-box,
+    var(--plate-fill, linear-gradient(180deg, #1b204e 0%, #13173d 100%))
+      border-box;
+  box-shadow: none;
+  clip-path: var(--crest-clip);
+}
+
+/* The three sky cards keep their night-sky fill under the crest. */
+[data-theme="warrior"] .month-card,
+[data-theme="warrior"] .money-summary,
+[data-theme="warrior"] .character-card {
+  --plate-fill:
+    radial-gradient(
+      70% 55% at 85% -10%,
+      rgb(89 82 173 / 55%) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 40% at 10% 110%,
+      rgb(253 207 124 / 12%) 0%,
+      transparent 70%
+    ),
+    linear-gradient(180deg, #0b1450 0%, #121646 55%, #0e1238 100%);
+}
+
+[data-theme="warrior"] .home-card,
+[data-theme="warrior"] .home-setup {
+  border-color: var(--crest-edge-soft);
+  border-radius: 5px;
+  background:
+    var(--crest-stroke) top left / var(--crest-cut) var(--crest-cut) no-repeat
+      border-box,
+    var(--crest-stroke-end) bottom right / var(--crest-cut) var(--crest-cut)
+      no-repeat border-box,
+    var(--surface) border-box;
+  box-shadow: none;
+  clip-path: var(--crest-clip);
+}
+
+[data-theme="warrior"] .stat-card:focus-visible,
+[data-theme="warrior"] .quick-actions button:focus-visible {
+  outline-offset: -4px;
+}
+
+[data-theme="warrior"] .stat-card:hover,
+[data-theme="warrior"] .quick-actions button:hover {
+  border-color: var(--crest-edge);
+}
+
+/* Sigil: the quick-action icon sits on a shield (iOS `SGShieldShape`). */
+[data-theme="warrior"] .quick-actions__icon {
+  height: 39px;
+  border-radius: 0;
+  background: var(--surface-interactive);
+  box-shadow: none;
+  clip-path: polygon(
+    14% 0,
+    86% 0,
+    100% 12%,
+    100% 58%,
+    86% 82%,
+    50% 100%,
+    14% 82%,
+    0 58%,
+    0 12%
+  );
+}
+
+/* Today and the active tab: small crest tiles instead of discs. */
+[data-theme="warrior"] .month-card .month-cell.is-today .month-cell__day {
+  border-radius: 3px;
+  box-shadow: none;
+  clip-path: polygon(
+    7px 0,
+    100% 0,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    0 100%,
+    0 7px
+  );
+}
+
+[data-theme="warrior"] .tab-button--active .tab-button__icon {
+  border-radius: 3px;
+  clip-path: polygon(
+    7px 0,
+    100% 0,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    0 100%,
+    0 7px
+  );
+}
+
+@media (forced-colors: active) {
+  /* System colours own the page: keep plain rectangles and real borders. */
+  [data-theme="warrior"] .month-card,
+  [data-theme="warrior"] .money-summary,
+  [data-theme="warrior"] .stat-card,
+  [data-theme="warrior"] .quick-actions button,
+  [data-theme="warrior"] .character-card,
+  [data-theme="warrior"] .home-card,
+  [data-theme="warrior"] .home-setup {
+    clip-path: none;
+  }
 }

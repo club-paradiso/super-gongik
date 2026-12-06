@@ -29,6 +29,21 @@ public struct RGB: Hashable, Sendable {
     }
 
     public var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
+
+    /// `top` composited over an opaque `base` (source-over), for checking
+    /// the contrast of translucent strokes against the surface they sit on.
+    public static func over(_ top: RGB, _ base: RGB) -> RGB {
+        RGB(red: top.red * top.alpha + base.red * (1 - top.alpha),
+            green: top.green * top.alpha + base.green * (1 - top.alpha),
+            blue: top.blue * top.alpha + base.blue * (1 - top.alpha))
+    }
+
+    init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+    }
 }
 
 /// A semantic token: one value per appearance, with an optional stronger value
@@ -192,8 +207,15 @@ public enum SGColor {
     public static let ornamentSoft = SGToken(warriorOnly: (RGB(0xB48A36, alpha: 0.30), RGB(0xFDCF7C, alpha: 0.28)))
     /// Hero crest frame and progress quarter markers (the hero is always dark).
     public static let heroOrnament = SGToken(warriorOnly: (RGB(0xFDCF7C, alpha: 0.40), RGB(0xFDCF7C, alpha: 0.40)))
-    /// Hero halo arcs behind the D-day.
+    /// Hero halo arcs. Not drawn on iOS since Warrior v2 (they ran behind
+    /// badges on card-sized heroes); kept because the Figma variable and the
+    /// web token `--hero-halo` still exist.
     public static let heroHalo = SGToken(warriorOnly: (RGB(0xFDCF7C, alpha: 0.16), RGB(0xFDCF7C, alpha: 0.16)))
+    /// Gilded cut corners of a crest plate (`SGCrestFrame`, `SGSigil`): bronze
+    /// on vellum, gold on a night plate. Web `--crest-edge`.
+    public static let crestEdge = SGToken(warriorOnly: (RGB(0xB48A36), RGB(0xFDCF7C, alpha: 0.9)))
+    /// Hairline around a crest plate. Web `--crest-edge-soft`.
+    public static let crestEdgeSoft = SGToken(warriorOnly: (RGB(0xB48A36, alpha: 0.45), RGB(0xFDCF7C, alpha: 0.32)))
 }
 
 /// A token as a shape style. Resolves per view from the environment: theme
