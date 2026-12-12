@@ -221,19 +221,19 @@ struct RecordImportView: View {
     }
 
     /// 90 → "1시간 30분": hour-unit 지각·조퇴·외출 read as the ledger prints them.
-    static func minutesText(_ minutes: Int) -> String {
+    nonisolated static func minutesText(_ minutes: Int) -> String {
         let hours = minutes / 60, rest = minutes % 60
         if hours > 0 && rest > 0 { return "\(hours)시간 \(rest)분" }
         return hours > 0 ? "\(hours)시간" : "\(rest)분"
     }
 
-    static func isDuplicate(_ status: RowStatus?) -> Bool {
+    nonisolated static func isDuplicate(_ status: RowStatus?) -> Bool {
         status?.decision == "DUPLICATE_IMPORT" || status?.decision == "DUPLICATE_CONTENT"
     }
 
     /// One line above the rows saying how many of them meet records already
     /// stored, so a long file does not hide its clashes below the fold.
-    static func clashSummary(_ statuses: [String: RowStatus]) -> (title: String, message: String)? {
+    nonisolated static func clashSummary(_ statuses: [String: RowStatus]) -> (title: String, message: String)? {
         let duplicates = statuses.values.filter { isDuplicate($0) }.count
         let conflicts = statuses.values.filter { $0.decision == "CONFLICT" }.count
         guard duplicates + conflicts > 0 else { return nil }
