@@ -73,6 +73,35 @@ struct ImportTests {
         #expect((preview["acceptedRows"]?.arrayValue ?? []).count == 2)
     }
 
+    /// 복무상황부 layouts PDFKit produces: a status split over two lines
+    /// around a centred date, a clock-range 조퇴, and a wrapped 비고 line. The
+    /// TS reader is covered in `packages/native-core/tests/pdf-import.test.ts`;
+    /// this proves the bundled sg-core.js carries the same reader.
+    @Test("wrapped cells and clock ranges in a daily-service PDF")
+    func pdfWrappedCells() async throws {
+        let runtime = try CoreRuntime(storage: try FileKeyValueStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("sg-pdfwrap-\(UUID().uuidString)")))
+        _ = try await runtime.open()
+        _ = try await runtime.run("createProfile", [.object([
+            "callUpDate": .string("2026-03-02"), "expectedDischargeDate": .string("2027-12-01"),
+        ])])
+        func item(_ x: Double, _ y: Double, _ text: String) -> JSONValue {
+            .object(["page": .number(1), "x": .number(x), "y": .number(y), "text": .string(text)])
+        }
+        let items = JSONValue.array([
+            item(92.5, 700, "날짜"), item(249.5, 700, "복무상황"), item(297.2, 700, "(확인자)"), item(473.8, 700, "비고"),
+            item(155, 686, "병가"), item(63.9, 680, "2026-04-27"), item(155, 674, "조퇴"), item(440, 680, "2시간"),
+            item(63.9, 656, "2026-04-28"), item(155, 656, "조퇴"), item(440, 656, "14:00~18:00"),
+            item(63.9, 632, "2026-04-29"), item(155, 632, "연가"), item(198.3, 632, "[담당자]."),
+            item(440, 632, "개인"), item(440, 624, "용무"),
+        ])
+        let preview = try JSONValue(data: await runtime.callJSONAsync("importPreviewPdf", [items.jsonText, "복무상황부.pdf", "c".padding(toLength: 64, withPad: "0", startingAt: 0)]))
+        let events = preview["preview"]?["events"]?.arrayValue ?? []
+        #expect(events.map { $0["date"]?.stringValue } == ["2026-04-27", "2026-04-28", "2026-04-29"])
+        #expect(events.map { $0["eventType"]?.stringValue } == ["SICK_LEAVE", "EARLY_LEAVE", "ANNUAL_LEAVE"])
+        #expect(events.dropFirst().first?["durationMinutes"]?.numberValue == 240)
+        #expect(events.last?["note"]?.stringValue == "개인 용무")
+    }
+
     @Test("CSV exports match the web formats")
     func csvExport() async throws {
         let runtime = try CoreRuntime(storage: try FileKeyValueStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("sg-csv-\(UUID().uuidString)")))
