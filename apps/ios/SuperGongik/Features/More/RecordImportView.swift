@@ -75,7 +75,7 @@ struct RecordImportView: View {
                         Label(result == nil ? "파일 선택 (PDF·CSV·TSV)" : "다른 파일 선택", systemImage: "doc.badge.plus")
                     }
                 } footer: {
-                    Text("기관에서 받은 휴가 사용 내역 파일(PDF·CSV)로 기록을 채워요. 미리보기에서 확인한 행만 저장해요. 사진으로 된 PDF, 엑셀, 한글 파일은 아직 웹 슈퍼공익에서만 읽을 수 있어요.")
+                    Text("사회복무포털 복무상황부나 기관에서 받은 휴가 사용 내역(PDF·CSV)으로 기록을 채워요. 두 줄로 나뉜 칸과 시간 단위 지각·조퇴·외출도 읽어요. 미리보기에서 확인한 행만 저장해요. 사진으로 된 PDF, 엑셀, 한글 파일은 아직 웹 슈퍼공익에서만 읽을 수 있어요.")
                 }
 
                 if let result {
@@ -146,6 +146,11 @@ struct RecordImportView: View {
         }
         let usable = result.preview.events.filter { $0.date != nil && $0.eventType != nil }
         let skipped = result.preview.events.filter { $0.date == nil || $0.eventType == nil }
+        let clash = Self.clashSummary(result.statuses)
+        if let clash {
+            Section { SGNotice(.warning, title: clash.title, message: clash.message) }
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+        }
         Section {
             Button("선택한 \(accepted.count + acceptedSnapshots.count)건 저장") { Task { await commit() } }
                 .disabled(accepted.isEmpty && acceptedSnapshots.isEmpty || model.isReadOnly)
@@ -160,6 +165,7 @@ struct RecordImportView: View {
             }
             ForEach(usable) { row in
                 let status = result.statuses[String(row.sourceRowIndex)]
+                let duplicate = Self.isDuplicate(status)
                 Toggle(isOn: Binding(
                     get: { accepted.contains(row.sourceRowIndex) },
                     set: { on in if on { accepted.insert(row.sourceRowIndex) } else { accepted.remove(row.sourceRowIndex) } })) {
@@ -175,6 +181,10 @@ struct RecordImportView: View {
                         }
                     }
                 }
+                // Same rule as the web panel: a record that is already stored
+                // cannot be added a second time.
+                .disabled(duplicate)
+                .accessibilityHint(duplicate ? "이미 저장된 기록이라 고를 수 없어요." : "")
             }
         }
         if !skipped.isEmpty {
@@ -210,10 +220,33 @@ struct RecordImportView: View {
         }
     }
 
+    /// 90 → "1시간 30분": hour-unit 지각·조퇴·외출 read as the ledger prints them.
+    static func minutesText(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        if hours > 0 && rest > 0 { return "\(hours)시간 \(rest)분" }
+        return hours > 0 ? "\(hours)시간" : "\(rest)분"
+    }
+
+    static func isDuplicate(_ status: RowStatus?) -> Bool {
+        status?.decision == "DUPLICATE_IMPORT" || status?.decision == "DUPLICATE_CONTENT"
+    }
+
+    /// One line above the rows saying how many of them meet records already
+    /// stored, so a long file does not hide its clashes below the fold.
+    static func clashSummary(_ statuses: [String: RowStatus]) -> (title: String, message: String)? {
+        let duplicates = statuses.values.filter { isDuplicate($0) }.count
+        let conflicts = statuses.values.filter { $0.decision == "CONFLICT" }.count
+        guard duplicates + conflicts > 0 else { return nil }
+        var parts: [String] = []
+        if duplicates > 0 { parts.append("이미 저장된 기록 \(duplicates)행은 다시 저장하지 않아요.") }
+        if conflicts > 0 { parts.append("이미 저장된 휴가와 날짜가 겹치는 \(conflicts)행은 꺼 두었어요. 켜기 전에 캘린더에서 그날 기록을 확인해 주세요.") }
+        return ("저장된 기록과 겹치는 행이 \(duplicates + conflicts)개 있어요.", parts.joined(separator: " "))
+    }
+
     private func amount(_ row: Candidate) -> String {
         if row.halfDay == true { return "반일" }
         if let days = row.durationDays { return String(format: "%g일", days) }
-        if let minutes = row.durationMinutes { return "\(Int(minutes))분" }
+        if let minutes = row.durationMinutes { return Self.minutesText(Int(minutes)) }
         return "사용량 확인 필요"
     }
 
